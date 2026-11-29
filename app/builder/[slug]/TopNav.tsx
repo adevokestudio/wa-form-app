@@ -14,11 +14,16 @@ export default function TopNav({
   slug,
   formName,
   catalogEnabled = false,
+  hasAppointmentField = false,
   clientSlug = null,
 }: {
   slug: string;
   formName: string;
   catalogEnabled?: boolean;
+  /** Whether this form has at least one "appointment" field — shows the
+   * Appointments tab (unlike Catalogue/Orders, this isn't an account-level
+   * switch; any form can use the field type it's entitled to). */
+  hasAppointmentField?: boolean;
   /** The form owner's own slug — builds the "Open ↗" link as the canonical
    * /<client-slug>/<form-slug> path; falls back to /f/<slug> when the
    * owner couldn't be resolved (shouldn't normally happen). */
@@ -49,6 +54,9 @@ export default function TopNav({
           { href: `${base}/catalog`, label: "Catalogue", match: (p: string) => p === `${base}/catalog` },
           { href: `${base}/orders`, label: "Orders", match: (p: string) => p === `${base}/orders` },
         ]
+      : []),
+    ...(hasAppointmentField
+      ? [{ href: `${base}/appointments`, label: "Appointments", match: (p: string) => p === `${base}/appointments` }]
       : []),
   ];
 

@@ -5,6 +5,8 @@ import QRCode from "qrcode";
 import { buildMessage, buildWhatsAppLink, resolveDestinationNumber, type AnswerEntry } from "@/lib/whatsapp";
 import { DEFAULT_PLACEHOLDERS, evaluateCondition, type FormField, type RoutingRule } from "@/lib/formSchema";
 import { evaluateFormula, formatFormulaResult } from "@/lib/formula";
+import { combineDateTime, formatAppointmentValue, parseAppointmentValue } from "@/lib/appointmentSchedule";
+import type { AppointmentDaySlots } from "@/lib/bookingsStore";
 
 type DynamicFormProps = {
   formSlug: string;
@@ -14,6 +16,11 @@ type DynamicFormProps = {
   routingRules?: RoutingRule[];
   showQrFallback?: boolean;
   takenSlotsByFieldId?: Record<string, string[]>;
+  /** Precomputed per-field availability for every "appointment" field,
+   * keyed by field id — see computeAppointmentAvailability in
+   * lib/bookingsStore.ts. Empty/missing for a field means no schedule has
+   * been set up yet. */
+  appointmentAvailability?: Record<string, AppointmentDaySlots[]>;
   /** Settings → General: custom label for the submit button. Defaults to
    * "Send via WhatsApp". */
   submitButtonText?: string;
@@ -40,7 +47,12 @@ function resolveFieldValue(field: FormField, values: Values): string {
     return formatFormulaResult(result, field.type === "quote" ? field.currencyPrefix : undefined);
   }
   const raw = values[field.id];
-  return Array.isArray(raw) ? raw.join(", ") : raw ?? "";
+  const value = Array.isArray(raw) ? raw.join(", ") : raw ?? "";
+  // The stored value is the plain "<date>T<time>" the picker wrote — only
+  // formatted nicely ("Wed, Dec 3 · 9:00 AM") at the point it's actually
+  // shown to someone (here, and in the picker's own confirmation line).
+  if (field.type === "appointment") return formatAppointmentValue(value);
+  return value;
 }
 
 /** Like resolveFieldValue, but for a Payment field's `amount` URL param:
@@ -64,6 +76,7 @@ export default function DynamicForm({
   routingRules,
   showQrFallback = true,
   takenSlotsByFieldId = {},
+  appointmentAvailability = {},
   submitButtonText,
 }: DynamicFormProps) {
   const [values, setValues] = useState<Values>({});
@@ -125,6 +138,29 @@ export default function DynamicForm({
       /* logging is best-effort for the MVP */
     });
 
+    // Turn any "appointment" field's answer into a real booking record —
+    // this is what actually reserves the slot (so the next visitor sees it
+    // greyed out), separate from the submission log above. Best-effort,
+    // same as that log: the WhatsApp message is already the real record of
+    // the request either way.
+    for (const field of visibleFields) {
+      if (field.type !== "appointment") continue;
+      const parsed = parseAppointmentValue(values[field.id] as string | undefined);
+      if (!parsed) continue;
+      const summary = answers
+        .filter((a) => a.label !== field.label)
+        .slice(0, 2)
+        .map((a) => `${a.label}: ${a.value}`)
+        .join(", ");
+      fetch("/api/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ formSlug, fieldId: field.id, date: parsed.date, time: parsed.time, summary }),
+      }).catch(() => {
+        /* best-effort — the WhatsApp message itself is still sent either way */
+      });
+    }
+
     // Conditional WhatsApp Routing: pick the destination number from the
     // rules (keyed by field id) before building the link.
     const destination = resolveDestinationNumber({ whatsappNumber: destinationNumber, routingRules }, values);
@@ -168,6 +204,7 @@ export default function DynamicForm({
             values={values}
             formSlug={formSlug}
             takenSlots={takenSlotsByFieldId[field.id] ?? []}
+            availability={appointmentAvailability[field.id] ?? []}
             onChange={(v) => setValue(field.id, v)}
             onToggleCheckbox={(option, checked) => toggleCheckbox(field.id, option, checked)}
           />
@@ -233,6 +270,7 @@ function FieldInput({
   values,
   formSlug,
   takenSlots,
+  availability,
   onChange,
   onToggleCheckbox,
 }: {
@@ -241,6 +279,7 @@ function FieldInput({
   values: Values;
   formSlug: string;
   takenSlots: string[];
+  availability: AppointmentDaySlots[];
   onChange: (value: string) => void;
   onToggleCheckbox: (option: string, checked: boolean) => void;
 }) {
@@ -446,6 +485,17 @@ function FieldInput({
         </LabeledField>
       );
 
+    case "appointment":
+      return (
+        <LabeledField label={field.label} description={field.description}>
+          <AppointmentPicker
+            availability={availability}
+            value={value as string | undefined}
+            onChange={onChange}
+          />
+        </LabeledField>
+      );
+
     case "calculation":
     case "quote": {
       const result = evaluateFormula(field.formula ?? "", values);
@@ -551,6 +601,81 @@ function LabeledField({
       <label className="text-sm font-medium text-gray-700">{label}</label>
       {description && <p className="-mt-0.5 text-xs text-gray-500">{description}</p>}
       {children}
+    </div>
+  );
+}
+
+/** The "appointment" field's picker — a horizontal scroll of bookable
+ * dates, then (once one is tapped) a wrapping grid of time-slot buttons for
+ * that date, full ones disabled. Deliberately two small native-feeling
+ * steps rather than a calendar-grid widget, to stay easy to use on a phone
+ * screen inside WhatsApp's in-app browser. */
+function AppointmentPicker({
+  availability,
+  value,
+  onChange,
+}: {
+  availability: AppointmentDaySlots[];
+  value: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const selected = parseAppointmentValue(value);
+  const [openDate, setOpenDate] = useState<string | null>(selected?.date ?? null);
+
+  if (availability.length === 0) {
+    return <p className="text-xs text-gray-400">No schedule has been set up for this yet.</p>;
+  }
+
+  const activeDay = availability.find((d) => d.date === openDate);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {availability.map((day) => (
+          <button
+            key={day.date}
+            type="button"
+            onClick={() => setOpenDate(day.date)}
+            className={`flex-shrink-0 rounded-md border px-3 py-1.5 text-xs whitespace-nowrap ${
+              openDate === day.date
+                ? "border-green-600 bg-green-600 text-white"
+                : "border-gray-300 text-gray-700 hover:border-green-600"
+            }`}
+          >
+            {day.label}
+          </button>
+        ))}
+      </div>
+
+      {activeDay && (
+        <div className="flex flex-wrap gap-2">
+          {activeDay.slots.map((slot) => {
+            const isSelected = selected?.date === activeDay.date && selected?.time === slot.time;
+            return (
+              <button
+                key={slot.time}
+                type="button"
+                disabled={slot.full}
+                onClick={() => onChange(combineDateTime(activeDay.date, slot.time))}
+                className={`rounded-md border px-3 py-1.5 text-sm ${
+                  slot.full
+                    ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 line-through"
+                    : isSelected
+                      ? "border-green-600 bg-green-600 text-white"
+                      : "border-gray-300 text-gray-700 hover:border-green-600"
+                }`}
+              >
+                {slot.label}
+              </button>
+            );
+          })}
+          {activeDay.slots.length === 0 && <p className="text-xs text-gray-400">No times available that day.</p>}
+        </div>
+      )}
+
+      {selected && (
+        <p className="text-xs text-green-700">Selected: {formatAppointmentValue(value)}</p>
+      )}
     </div>
   );
 }

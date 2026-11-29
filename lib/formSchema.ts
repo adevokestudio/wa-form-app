@@ -31,6 +31,7 @@ export type FieldType =
   | "voice"
   | "signature"
   | "booking"
+  | "appointment"
   | "calculation"
   | "quote"
   | "payment";
@@ -164,9 +165,17 @@ export const FIELD_TYPES: FieldTypeMeta[] = [
   },
   {
     type: "booking",
-    label: "Booking / Appointment Slot",
-    description: "Respondent picks from slots you define; already-taken ones gray out automatically.",
+    label: "Booking Slot (legacy)",
+    description: "Respondent picks from slots you type in by hand; already-taken ones gray out automatically.",
     hasOptions: true,
+    isAnswerField: true,
+    advanced: true,
+  },
+  {
+    type: "appointment",
+    label: "Appointment",
+    description: "Respondent picks a date and time from a real schedule you set — slots fill up automatically as they're booked.",
+    hasOptions: false,
     isAnswerField: true,
     advanced: true,
   },
@@ -227,6 +236,37 @@ export interface FieldCondition {
   value: string;
 }
 
+/** Config for the "appointment" field type — a real weekly schedule rather
+ * than hand-typed slot labels (compare the old "booking" field type's
+ * plain `options` list). Deliberately simple for a first version: one
+ * shared schedule (no per-staff calendars), the server's own timezone, and
+ * a plain "days ahead" horizon instead of a full calendar UI. */
+export interface AppointmentSchedule {
+  /** Which weekdays this is bookable on, 0 = Sunday .. 6 = Saturday. */
+  daysOfWeek: number[];
+  /** "09:00", 24-hour. */
+  startTime: string;
+  /** "17:00", 24-hour — the last slot starts strictly before this. */
+  endTime: string;
+  /** Length of one slot, in minutes. */
+  slotMinutes: number;
+  /** How many separate bookings one slot can hold at once. Most
+   * businesses want 1 (one appointment at a time); a higher number suits
+   * e.g. a class or group session. */
+  capacityPerSlot: number;
+  /** How many days ahead this is open for booking. */
+  horizonDays: number;
+}
+
+export const DEFAULT_APPOINTMENT_SCHEDULE: AppointmentSchedule = {
+  daysOfWeek: [1, 2, 3, 4, 5],
+  startTime: "09:00",
+  endTime: "17:00",
+  slotMinutes: 30,
+  capacityPerSlot: 1,
+  horizonDays: 30,
+};
+
 export interface FormField {
   id: string;
   type: FieldType;
@@ -253,6 +293,10 @@ export interface FormField {
   /** For "payment": optionally append "?amount=<value>" from a
    * calculation/quote field's live value. */
   appendAmountFromFieldId?: string;
+  /** For "appointment": the weekly schedule this field books against.
+   * Falls back to DEFAULT_APPOINTMENT_SCHEDULE when unset (e.g. a field
+   * added before this was configured). */
+  appointmentSchedule?: AppointmentSchedule;
 }
 
 /** Conditional WhatsApp Routing: send to a different number when a rule

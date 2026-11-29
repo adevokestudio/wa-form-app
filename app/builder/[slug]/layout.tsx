@@ -35,6 +35,7 @@ export default async function BuilderLayout({
         slug={form.slug}
         formName={form.name}
         catalogEnabled={owner?.catalogEnabled ?? false}
+        hasAppointmentField={form.fields.some((f) => f.type === "appointment")}
         clientSlug={clientSlug}
       />
       <div className="mx-auto max-w-5xl px-4 py-6">{children}</div>

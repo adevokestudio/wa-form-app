@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { CatalogPaymentMethod, FormDefinition } from "@/lib/formSchema";
+import { DEFAULT_APPOINTMENT_SCHEDULE, type CatalogPaymentMethod, type FormDefinition } from "@/lib/formSchema";
+import { computeAppointmentAvailability, type AppointmentDaySlots } from "@/lib/bookingsStore";
 import { getTakenValuesForLabel } from "@/lib/submissionsStore";
 import { getUserById } from "@/lib/usersStore";
 import Catalog from "./Catalog";
@@ -37,13 +38,26 @@ export async function PublicForm({ form }: { form: FormDefinition }) {
     );
   }
 
-  // For Booking / Appointment Slot Picker fields, look up which slots are
-  // already taken so they can be grayed out (best-effort — see
+  // The legacy "booking" field type: which hand-typed slots are already
+  // taken, looked up by scanning past submission text (best-effort — see
   // getTakenValuesForLabel's note on matching by label).
   const takenSlotsByFieldId: Record<string, string[]> = {};
   for (const field of form.fields) {
     if (field.type === "booking") {
       takenSlotsByFieldId[field.id] = await getTakenValuesForLabel(form.slug, field.label);
+    }
+  }
+
+  // The "appointment" field type: real schedule math against actual
+  // booking records (see lib/bookingsStore.ts) instead of guessed text.
+  const appointmentAvailability: Record<string, AppointmentDaySlots[]> = {};
+  for (const field of form.fields) {
+    if (field.type === "appointment") {
+      appointmentAvailability[field.id] = await computeAppointmentAvailability(
+        form.slug,
+        field.id,
+        field.appointmentSchedule ?? DEFAULT_APPOINTMENT_SCHEDULE
+      );
     }
   }
 
@@ -96,6 +110,7 @@ export async function PublicForm({ form }: { form: FormDefinition }) {
         routingRules={form.routingRules}
         showQrFallback={form.showQrFallback ?? true}
         takenSlotsByFieldId={takenSlotsByFieldId}
+        appointmentAvailability={appointmentAvailability}
         submitButtonText={form.submitButtonText}
       />
     </main>

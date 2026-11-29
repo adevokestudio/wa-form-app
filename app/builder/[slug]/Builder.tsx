@@ -21,11 +21,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  DEFAULT_APPOINTMENT_SCHEDULE,
   DEFAULT_PLACEHOLDERS,
   FIELD_TYPES,
   PLACEHOLDER_FIELD_TYPES,
   fieldTypeMeta,
   makeFieldId,
+  type AppointmentSchedule,
   type ConditionOperator,
   type FieldType,
   type FieldTypeMeta,
@@ -80,6 +82,7 @@ const FIELD_ICON: Record<FieldType, string> = {
   voice: "●",
   signature: "✍",
   booking: "▦+",
+  appointment: "⏲",
   calculation: "∑",
   quote: "$",
   payment: "Pay",
@@ -130,6 +133,7 @@ export default function Builder({ initialForm, entitlements }: BuilderProps) {
       required: meta.isAnswerField,
       options: meta.hasOptions ? ["Option 1", "Option 2"] : undefined,
       placeholder: DEFAULT_PLACEHOLDERS[type],
+      appointmentSchedule: type === "appointment" ? DEFAULT_APPOINTMENT_SCHEDULE : undefined,
     };
     setFields((prev) => {
       const next = [...prev];
@@ -697,6 +701,13 @@ function FieldConfig({
         </div>
       )}
 
+      {field.type === "appointment" && (
+        <AppointmentScheduleEditor
+          schedule={field.appointmentSchedule ?? DEFAULT_APPOINTMENT_SCHEDULE}
+          onChange={(schedule) => onChange({ appointmentSchedule: schedule })}
+        />
+      )}
+
       {field.type === "payment" && (
         <div className="flex flex-col gap-1 rounded-md border border-dashed border-gray-300 bg-gray-50 p-2">
           <label className="flex flex-col gap-1 text-xs">
@@ -841,6 +852,103 @@ function FieldConfig({
   );
 }
 
+const WEEKDAY_LABELS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+/** The "Appointment" field's schedule config — recurring working days and
+ * hours, slot length, how many bookings share one slot, and how many days
+ * ahead it's open. Deliberately simple (one shared schedule, plain
+ * day/time inputs) rather than a full calendar-admin UI. */
+function AppointmentScheduleEditor({
+  schedule,
+  onChange,
+}: {
+  schedule: AppointmentSchedule;
+  onChange: (schedule: AppointmentSchedule) => void;
+}) {
+  function toggleDay(day: number) {
+    const has = schedule.daysOfWeek.includes(day);
+    const next = has ? schedule.daysOfWeek.filter((d) => d !== day) : [...schedule.daysOfWeek, day].sort();
+    onChange({ ...schedule, daysOfWeek: next });
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 p-2">
+      <span className="text-xs font-medium text-gray-600">Schedule</span>
+
+      <div className="flex flex-wrap gap-1">
+        {WEEKDAY_LABELS.map((label, day) => (
+          <button
+            key={day}
+            type="button"
+            onClick={() => toggleDay(day)}
+            className={`rounded px-2 py-1 text-xs font-medium ${
+              schedule.daysOfWeek.includes(day)
+                ? "bg-green-600 text-white"
+                : "bg-white text-gray-500 border border-gray-300"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600">From</span>
+          <input
+            type="time"
+            value={schedule.startTime}
+            onChange={(e) => onChange({ ...schedule, startTime: e.target.value })}
+            className="rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600">To</span>
+          <input
+            type="time"
+            value={schedule.endTime}
+            onChange={(e) => onChange({ ...schedule, endTime: e.target.value })}
+            className="rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600">Slot length (min)</span>
+          <input
+            type="number"
+            min={5}
+            step={5}
+            value={schedule.slotMinutes}
+            onChange={(e) => onChange({ ...schedule, slotMinutes: Math.max(5, Number(e.target.value) || 5) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600" title="How many bookings can share one slot">
+            Capacity / slot
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={schedule.capacityPerSlot}
+            onChange={(e) => onChange({ ...schedule, capacityPerSlot: Math.max(1, Number(e.target.value) || 1) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600">Bookable days ahead</span>
+          <input
+            type="number"
+            min={1}
+            value={schedule.horizonDays}
+            onChange={(e) => onChange({ ...schedule, horizonDays: Math.max(1, Number(e.target.value) || 1) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 /** WhatsApp Message Preview — a persistent right-hand panel (not a
  * collapsible accordion) so the form can be built and previewed side by
  * side, using placeholder sample values so it updates live as
@@ -891,6 +999,8 @@ function sampleValueForField(field: FormField): string {
     case "dropdown":
     case "booking":
       return field.options?.[0] ?? "Option 1";
+    case "appointment":
+      return "Wed, Dec 3 · 9:00 AM";
     case "checkbox":
       return (field.options ?? []).slice(0, 2).join(", ") || "Option 1, Option 2";
     case "rating":
