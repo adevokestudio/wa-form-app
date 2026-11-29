@@ -311,12 +311,17 @@ function FormCard({
 }
 
 function Modal({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  // See the matching comment on AdminClients.tsx's Modal — the scrolling
+  // has to live on this outer layer, not on the flex-centered one, or
+  // content taller than the screen clips unreachable rather than scrolls.
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 px-4">
-      <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        {children}
+    <div className="fixed inset-0 z-20 overflow-y-auto bg-black/30">
+      <div className="flex min-h-full items-center justify-center px-4 py-8">
+        <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          {children}
+        </div>
       </div>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 -z-10" />
+      <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 -z-10" />
     </div>
   );
 }

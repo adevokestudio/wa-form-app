@@ -246,7 +246,7 @@ function AddClientModal({
   }
 
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} maxWidth="max-w-lg">
       <form onSubmit={handleSubmit}>
         <h2 className="mb-4 text-sm font-semibold text-gray-900">Add a client</h2>
         <div className="flex flex-col gap-3">
@@ -378,7 +378,7 @@ function EditClientModal({
   }
 
   return (
-    <Modal onClose={onClose}>
+    <Modal onClose={onClose} maxWidth="max-w-lg">
       <form onSubmit={handleSubmit}>
         <h2 className="mb-1 text-sm font-semibold text-gray-900">Edit {client.name}</h2>
         <p className="mb-4 text-xs text-gray-400">{client.email}</p>
@@ -477,7 +477,7 @@ function PlanFields({
     <div className="flex flex-col gap-3 border-t border-gray-100 pt-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Plan</p>
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Field label="Tier">
           <select
             value={tier}
@@ -505,7 +505,7 @@ function PlanFields({
       {(["basic", "advanced", "pro"] as FeatureGroup[]).map((group) => (
         <div key={group}>
           <p className="mb-1 text-xs font-medium text-gray-500">{GROUP_LABELS[group]}</p>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+          <div className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
             {featureDefsByGroup(group).map((feature) => {
               const locked = group === "pro" && !proAllowed;
               return (
@@ -562,13 +562,37 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-function Modal({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+function Modal({
+  children,
+  onClose,
+  maxWidth = "max-w-sm",
+}: {
+  children: React.ReactNode;
+  onClose: () => void;
+  /** Tailwind max-width class — the client Add/Edit modals pass a wider
+   * one since the Plan section (tier + a two-column feature checklist)
+   * doesn't fit comfortably at the default width. */
+  maxWidth?: string;
+}) {
+  // The scrolling lives on this outer layer, not on the flex-centered one
+  // — centering a flex item while that same element also clips overflow
+  // is a well-known trap (the content that overflows past the top edge
+  // becomes unreachable, which is exactly what made the Create/Cancel
+  // buttons unreachable on a short screen). Nesting the centering inside
+  // a plain scrollable wrapper, with `min-h-full` rather than a fixed
+  // height, keeps it centered for short content and lets everything —
+  // including the buttons at the bottom — scroll into view otherwise.
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 px-4">
-      <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        {children}
+    <div className="fixed inset-0 z-20 overflow-y-auto bg-black/30">
+      <div className="flex min-h-full items-center justify-center px-4 py-8">
+        <div
+          className={`w-full ${maxWidth} rounded-lg bg-white p-5 shadow-xl`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
       </div>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 -z-10" />
+      <button type="button" aria-label="Close" onClick={onClose} className="fixed inset-0 -z-10" />
     </div>
   );
 }
