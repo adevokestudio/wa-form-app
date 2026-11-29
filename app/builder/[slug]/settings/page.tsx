@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getForm } from "@/lib/formsStore";
+import { getOrAssignUserSlug, getUserById } from "@/lib/usersStore";
 import SettingsShell from "./SettingsShell";
 
 export default async function SettingsPage({
@@ -12,5 +13,8 @@ export default async function SettingsPage({
     notFound();
   }
 
-  return <SettingsShell initialForm={form} />;
+  const owner = form.ownerId ? await getUserById(form.ownerId) : null;
+  const clientSlug = owner ? await getOrAssignUserSlug(owner) : null;
+
+  return <SettingsShell initialForm={form} clientSlug={clientSlug} />;
 }

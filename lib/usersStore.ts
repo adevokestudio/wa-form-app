@@ -39,6 +39,11 @@ export interface User {
    * types from lib/features.ts's FEATURE_CATALOG, plus "conditionalLogic")
    * — only enforced for the "client" role; an admin always has everything. */
   enabledFeatures: string[];
+  /** This account's own slug for its public form links
+   * (whatsform.me/<slug>/<form-slug>, replacing the generic "/f/"). Blank
+   * until first needed — see getOrAssignUserSlug, which computes and
+   * persists one lazily rather than requiring a backfill migration. */
+  slug: string;
 }
 
 /** What's safe to send to the browser / use in a session — never the
@@ -73,6 +78,7 @@ function rowToUser(row: Record<string, unknown>): User {
     tier: (row.tier as ClientTier) ?? "premium",
     formLimit: Number(row.formLimit ?? 0),
     enabledFeatures: parseFeatureList(row.enabledFeatures),
+    slug: String(row.slug ?? ""),
   };
 }
 
@@ -136,6 +142,80 @@ export async function listAllUsers(): Promise<User[]> {
   return rows.map(rowToUser);
 }
 
+export async function getUserBySlug(slug: string): Promise<User | null> {
+  const db = await getDb();
+  const rows = queryAll(db, "SELECT * FROM users WHERE slug = ? AND slug != ''", [slug.trim().toLowerCase()]);
+  return rows[0] ? rowToUser(rows[0]) : null;
+}
+
+/** First path segment of every other route — a client's slug can never
+ * collide with one of these, or their public link would be swallowed by
+ * that other page instead of reaching app/[clientSlug]/[formSlug]. */
+const RESERVED_SLUGS = new Set([
+  "f",
+  "login",
+  "logout",
+  "dashboard",
+  "admin",
+  "account",
+  "builder",
+  "api",
+  "_next",
+  "uploads",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+]);
+
+function slugifyUserName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "client"
+  );
+}
+
+/** Returns this account's own public-link slug, computing and persisting
+ * one the first time it's needed (lazy backfill — same pattern
+ * lib/formsStore.ts's readAll() already uses for orphaned ownerId, since a
+ * globally-unique per-row value can't be expressed as a static ALTER TABLE
+ * DEFAULT). Safe to call repeatedly — a user that already has a slug just
+ * gets it back unchanged.
+ *
+ * Takes just the fields it needs (not the full User) so it accepts either
+ * a User straight from the store or a PublicUser (e.g. from
+ * getCurrentUser()/requireUser()) without the caller having to re-fetch. */
+export async function getOrAssignUserSlug(user: {
+  id: string;
+  name: string;
+  email: string;
+  slug: string;
+}): Promise<string> {
+  if (user.slug) return user.slug;
+
+  const db = await getDb();
+  const taken = new Set(RESERVED_SLUGS);
+  for (const row of queryAll(db, "SELECT slug FROM users WHERE slug != ''")) {
+    taken.add(String(row.slug));
+  }
+
+  const base = slugifyUserName(user.name) || slugifyUserName(user.email.split("@")[0] ?? "") || "client";
+  let slug = base;
+  let suffix = 2;
+  while (taken.has(slug)) {
+    slug = `${base}-${suffix}`;
+    suffix++;
+  }
+
+  db.run("UPDATE users SET slug = ? WHERE id = ?", [slug, user.id]);
+  await persist(db);
+  user.slug = slug;
+  return slug;
+}
+
 async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
 }
@@ -195,14 +275,18 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     tier,
     formLimit: input.formLimit ?? preset.formLimit,
     enabledFeatures: input.enabledFeatures ?? preset.features,
+    // Assigned lazily on first use (see getOrAssignUserSlug) rather than
+    // here, so the uniqueness/reserved-word check only ever has to run in
+    // one place.
+    slug: "",
   };
 
   db.run(
     `INSERT INTO users (
        id, email, passwordHash, name, role, whatsappNumber, status, createdAt,
        catalogEnabled, paypalMeUsername, payHereMerchantId, payHereMerchantSecret, payHereSandbox, bankTransferDetails,
-       tier, formLimit, enabledFeatures
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       tier, formLimit, enabledFeatures, slug
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       user.id,
       user.email,
@@ -221,6 +305,7 @@ export async function createUser(input: CreateUserInput): Promise<User> {
       user.tier,
       user.formLimit,
       JSON.stringify(user.enabledFeatures),
+      user.slug,
     ]
   );
   await persist(db);

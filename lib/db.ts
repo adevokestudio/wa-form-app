@@ -65,6 +65,14 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'premium'`,
   `ALTER TABLE users ADD COLUMN formLimit INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN enabledFeatures TEXT NOT NULL DEFAULT '${JSON.stringify(allFeatureIds())}'`,
+  // Each client's own slug for their public form links
+  // (whatsform.me/<slug>/<form>, replacing the generic "/f/"). Left blank
+  // for every existing row — lib/usersStore.ts's getOrAssignUserSlug()
+  // lazily computes and persists a real one the first time it's needed
+  // (the same backfill-on-read pattern lib/formsStore.ts already uses for
+  // orphaned ownerId), since a globally-unique per-row value can't be
+  // expressed as a static ALTER TABLE DEFAULT.
+  `ALTER TABLE users ADD COLUMN slug TEXT NOT NULL DEFAULT ''`,
 ];
 
 function runMigrations(db: Database): void {

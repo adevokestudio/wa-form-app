@@ -10,7 +10,27 @@ const METHOD_LABELS: Record<CatalogPaymentMethod, string> = {
   bank_transfer: "Direct bank transfer",
 };
 
-type CartState = Record<string, number>;
+/** One row in the cart. Plain products (no variant groups) always use a
+ * line with `variants: undefined` keyed just by productId, so their
+ * behavior is unchanged from before variants existed — the +/- stepper
+ * below reads and writes that one line directly. A product with variant
+ * groups (e.g. Size + Colour) gets one line per chosen combination, so
+ * "Small/Red" and "Small/Yellow" sit in the cart as separate rows. */
+type CartLine = {
+  key: string;
+  productId: string;
+  variants?: Record<string, string>;
+  variantLabel?: string;
+  quantity: number;
+};
+
+function cartKey(productId: string, variants?: Record<string, string>): string {
+  if (!variants) return productId;
+  const sorted = Object.keys(variants)
+    .sort()
+    .map((groupId) => variants[groupId]);
+  return `${productId}::${sorted.join("|")}`;
+}
 
 type OrderResult = {
   status: string;
@@ -30,7 +50,11 @@ export default function Catalog({
   products: CatalogProduct[];
   paymentMethods: CatalogPaymentMethod[];
 }) {
-  const [cart, setCart] = useState<CartState>({});
+  const [cart, setCart] = useState<CartLine[]>([]);
+  // In-progress variant picks for products that have variant groups —
+  // keyed by productId, cleared once "Add to cart" is pressed for that
+  // product. Plain (non-variant) products never touch this.
+  const [variantPicks, setVariantPicks] = useState<Record<string, Record<string, string>>>({});
   const [checkingOut, setCheckingOut] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -41,15 +65,43 @@ export default function Catalog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<OrderResult | null>(null);
 
-  const lineItems = Object.entries(cart)
-    .map(([productId, quantity]) => ({ product: products.find((p) => p.id === productId), quantity }))
-    .filter((entry): entry is { product: CatalogProduct; quantity: number } => Boolean(entry.product) && entry.quantity > 0);
+  const lineItems = cart
+    .map((line) => ({ line, product: products.find((p) => p.id === line.productId) }))
+    .filter((entry): entry is { line: CartLine; product: CatalogProduct } => Boolean(entry.product) && entry.line.quantity > 0);
 
-  const total = lineItems.reduce((sum, { product, quantity }) => sum + product.price * quantity, 0);
-  const cartCount = lineItems.reduce((sum, { quantity }) => sum + quantity, 0);
+  const total = lineItems.reduce((sum, { product, line }) => sum + product.price * line.quantity, 0);
+  const cartCount = lineItems.reduce((sum, { line }) => sum + line.quantity, 0);
 
-  function setQuantity(productId: string, quantity: number) {
-    setCart((prev) => ({ ...prev, [productId]: Math.max(0, Math.min(99, quantity)) }));
+  /** Plain (non-variant) products only — the quick +/- stepper, unchanged
+   * from before variants existed. */
+  function plainQuantity(productId: string): number {
+    return cart.find((l) => l.key === productId)?.quantity ?? 0;
+  }
+
+  function setPlainQuantity(productId: string, quantity: number) {
+    const clamped = Math.max(0, Math.min(99, quantity));
+    setCart((prev) => {
+      const without = prev.filter((l) => l.key !== productId);
+      return clamped > 0 ? [...without, { key: productId, productId, quantity: clamped }] : without;
+    });
+  }
+
+  /** Variant products — adds (or increases) the line for whichever
+   * combination is currently selected for this product. */
+  function addVariantLine(product: CatalogProduct, selections: Record<string, string>, quantity: number) {
+    const key = cartKey(product.id, selections);
+    const variantLabel = (product.variantGroups ?? []).map((g) => selections[g.id]).join(" / ");
+    setCart((prev) => {
+      const existing = prev.find((l) => l.key === key);
+      if (existing) {
+        return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(99, l.quantity + quantity) } : l));
+      }
+      return [...prev, { key, productId: product.id, variants: selections, variantLabel, quantity }];
+    });
+  }
+
+  function removeLine(key: string) {
+    setCart((prev) => prev.filter((l) => l.key !== key));
   }
 
   async function handleCheckout(e: React.FormEvent) {
@@ -64,7 +116,11 @@ export default function Catalog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           formSlug,
-          items: lineItems.map(({ product, quantity }) => ({ productId: product.id, quantity })),
+          items: lineItems.map(({ product, line }) => ({
+            productId: product.id,
+            quantity: line.quantity,
+            variants: line.variants,
+          })),
           buyer: { name, phone, address, notes },
           paymentMethod: method,
         }),
@@ -93,7 +149,7 @@ export default function Catalog({
         bankTransferDetails: data.bankTransferDetails,
         whatsappLink: data.whatsappLink,
       });
-      setCart({});
+      setCart([]);
     } catch {
       setError("Something went wrong — check your connection and try again.");
     } finally {
@@ -129,39 +185,106 @@ export default function Catalog({
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6">
       <div className="grid grid-cols-2 gap-3">
-        {products.map((product) => (
-          <div key={product.id} className="flex flex-col rounded-lg border border-gray-200 bg-white p-3">
-            {product.imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={product.imageUrl} alt={product.name} className="mb-2 h-28 w-full rounded-md object-cover" />
-            ) : (
-              <div className="mb-2 h-28 w-full rounded-md bg-gray-100" />
-            )}
-            <p className="text-sm font-medium text-gray-900">{product.name}</p>
-            {product.description && <p className="mb-1 text-xs text-gray-500">{product.description}</p>}
-            <p className="mb-2 text-sm font-semibold text-gray-900">
-              {currency} {product.price.toFixed(2)}
-            </p>
-            <div className="mt-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setQuantity(product.id, (cart[product.id] ?? 0) - 1)}
-                disabled={!cart[product.id]}
-                className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
-              >
-                −
-              </button>
-              <span className="w-6 text-center text-sm">{cart[product.id] ?? 0}</span>
-              <button
-                type="button"
-                onClick={() => setQuantity(product.id, (cart[product.id] ?? 0) + 1)}
-                className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-              >
-                +
-              </button>
+        {products.map((product) => {
+          const groups = product.variantGroups ?? [];
+          const hasVariants = groups.length > 0;
+          const picks = variantPicks[product.id] ?? {};
+          const allPicked = groups.every((g) => Boolean(picks[g.id]));
+          const addedLines = cart.filter((l) => l.productId === product.id && l.variants);
+
+          return (
+            <div key={product.id} className="flex flex-col rounded-lg border border-gray-200 bg-white p-3">
+              {product.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={product.imageUrl} alt={product.name} className="mb-2 h-28 w-full rounded-md object-cover" />
+              ) : (
+                <div className="mb-2 h-28 w-full rounded-md bg-gray-100" />
+              )}
+              <p className="text-sm font-medium text-gray-900">{product.name}</p>
+              {product.description && <p className="mb-1 text-xs text-gray-500">{product.description}</p>}
+              <p className="mb-2 text-sm font-semibold text-gray-900">
+                {currency} {product.price.toFixed(2)}
+              </p>
+
+              {hasVariants ? (
+                <div className="mt-auto flex flex-col gap-2">
+                  {groups.map((group) => (
+                    <select
+                      key={group.id}
+                      value={picks[group.id] ?? ""}
+                      onChange={(e) =>
+                        setVariantPicks((prev) => ({
+                          ...prev,
+                          [product.id]: { ...prev[product.id], [group.id]: e.target.value },
+                        }))
+                      }
+                      className="rounded-md border border-gray-300 px-2 py-1 text-xs"
+                    >
+                      <option value="" disabled>
+                        {group.name}…
+                      </option>
+                      {group.options.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={!allPicked}
+                    onClick={() => {
+                      addVariantLine(product, picks, 1);
+                      setVariantPicks((prev) => ({ ...prev, [product.id]: {} }));
+                    }}
+                    className="rounded-md border border-green-600 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400"
+                  >
+                    + Add to cart
+                  </button>
+
+                  {addedLines.length > 0 && (
+                    <ul className="flex flex-col gap-1 border-t border-gray-100 pt-1 text-[11px] text-gray-500">
+                      {addedLines.map((line) => (
+                        <li key={line.key} className="flex items-center justify-between gap-1">
+                          <span className="truncate">
+                            {line.variantLabel} ×{line.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeLine(line.key)}
+                            aria-label="Remove"
+                            className="flex-shrink-0 text-gray-400 hover:text-red-600"
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlainQuantity(product.id, plainQuantity(product.id) - 1)}
+                    disabled={!plainQuantity(product.id)}
+                    className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-sm">{plainQuantity(product.id)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPlainQuantity(product.id, plainQuantity(product.id) + 1)}
+                    className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {cartCount > 0 && !checkingOut && (
@@ -182,13 +305,14 @@ export default function Catalog({
       {checkingOut && cartCount > 0 && (
         <form onSubmit={handleCheckout} className="flex flex-col gap-4 rounded-lg border border-gray-200 bg-white p-4">
           <div className="text-sm text-gray-500">
-            {lineItems.map(({ product, quantity }) => (
-              <div key={product.id} className="flex justify-between">
+            {lineItems.map(({ product, line }) => (
+              <div key={line.key} className="flex justify-between">
                 <span>
-                  {product.name} x{quantity}
+                  {product.name}
+                  {line.variantLabel ? ` (${line.variantLabel})` : ""} x{line.quantity}
                 </span>
                 <span>
-                  {currency} {(product.price * quantity).toFixed(2)}
+                  {currency} {(product.price * line.quantity).toFixed(2)}
                 </span>
               </div>
             ))}

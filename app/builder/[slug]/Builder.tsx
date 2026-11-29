@@ -21,7 +21,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  DEFAULT_PLACEHOLDERS,
   FIELD_TYPES,
+  PLACEHOLDER_FIELD_TYPES,
   fieldTypeMeta,
   makeFieldId,
   type ConditionOperator,
@@ -127,6 +129,7 @@ export default function Builder({ initialForm, entitlements }: BuilderProps) {
       label: meta.label,
       required: meta.isAnswerField,
       options: meta.hasOptions ? ["Option 1", "Option 2"] : undefined,
+      placeholder: DEFAULT_PLACEHOLDERS[type],
     };
     setFields((prev) => {
       const next = [...prev];
@@ -634,6 +637,18 @@ function FieldConfig({
           className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
         />
       </label>
+
+      {PLACEHOLDER_FIELD_TYPES.includes(field.type) && (
+        <label className="text-xs">
+          <span className="mb-1 block font-medium text-gray-600">Placeholder (input format guide)</span>
+          <input
+            value={field.placeholder ?? ""}
+            onChange={(e) => onChange({ placeholder: e.target.value || undefined })}
+            placeholder={DEFAULT_PLACEHOLDERS[field.type] || "e.g. John Doe"}
+            className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+      )}
 
       {meta.hasOptions && (
         <label className="text-xs">

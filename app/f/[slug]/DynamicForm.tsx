@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { buildMessage, buildWhatsAppLink, resolveDestinationNumber, type AnswerEntry } from "@/lib/whatsapp";
-import { evaluateCondition, type FormField, type RoutingRule } from "@/lib/formSchema";
+import { DEFAULT_PLACEHOLDERS, evaluateCondition, type FormField, type RoutingRule } from "@/lib/formSchema";
 import { evaluateFormula, formatFormulaResult } from "@/lib/formula";
 
 type DynamicFormProps = {
@@ -220,6 +220,13 @@ export default function DynamicForm({
   );
 }
 
+/** The input-format hint shown greyed-out inside the field — whatever the
+ * builder saved for this field, falling back to the type's own default
+ * (e.g. "John Doe" for a Text field) when none was set. */
+function placeholderFor(field: FormField): string | undefined {
+  return field.placeholder || DEFAULT_PLACEHOLDERS[field.type];
+}
+
 function FieldInput({
   field,
   allFields,
@@ -252,6 +259,7 @@ function FieldInput({
             required={field.required}
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholderFor(field)}
             className={inputClasses}
           />
         </LabeledField>
@@ -265,6 +273,7 @@ function FieldInput({
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
             rows={4}
+            placeholder={placeholderFor(field)}
             className={inputClasses}
           />
         </LabeledField>
@@ -278,6 +287,7 @@ function FieldInput({
             required={field.required}
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholderFor(field)}
             className={inputClasses}
           />
         </LabeledField>
@@ -291,7 +301,7 @@ function FieldInput({
             required={field.required}
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="07X XXX XXXX"
+            placeholder={placeholderFor(field)}
             className={inputClasses}
           />
         </LabeledField>
@@ -305,6 +315,7 @@ function FieldInput({
             required={field.required}
             value={(value as string) ?? ""}
             onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholderFor(field)}
             className={inputClasses}
           />
         </LabeledField>

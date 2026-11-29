@@ -2,9 +2,19 @@
 
 import { useEffect, useState } from "react";
 import type { FormDefinition } from "@/lib/formSchema";
+import { publicFormPath } from "@/lib/publicFormUrl";
 import SettingsSection from "./SettingsSection";
 
-export default function GeneralPanel({ initialForm }: { initialForm: FormDefinition }) {
+export default function GeneralPanel({
+  initialForm,
+  clientSlug,
+}: {
+  initialForm: FormDefinition;
+  /** The form owner's own slug — builds the canonical
+   * /<client-slug>/<form-slug> link; falls back to /f/<slug> when the
+   * owner couldn't be resolved (shouldn't normally happen). */
+  clientSlug: string | null;
+}) {
   const [name, setName] = useState(initialForm.name);
   const [submitButtonText, setSubmitButtonText] = useState(initialForm.submitButtonText ?? "");
   const [enabled, setEnabled] = useState(initialForm.enabled ?? true);
@@ -13,19 +23,20 @@ export default function GeneralPanel({ initialForm }: { initialForm: FormDefinit
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const path = publicFormPath(clientSlug, initialForm.slug);
   // Start with the relative path so server and first-client render match
   // exactly, then upgrade to the full origin URL post-mount (deferred in a
   // microtask so it isn't a synchronous setState-in-effect).
-  const [publicUrl, setPublicUrl] = useState(() => `/f/${initialForm.slug}`);
+  const [publicUrl, setPublicUrl] = useState(() => path);
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (!cancelled) setPublicUrl(`${window.location.origin}/f/${initialForm.slug}`);
+      if (!cancelled) setPublicUrl(`${window.location.origin}${path}`);
     });
     return () => {
       cancelled = true;
     };
-  }, [initialForm.slug]);
+  }, [path]);
 
   async function handleSave() {
     setSaving(true);

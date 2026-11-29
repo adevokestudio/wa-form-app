@@ -2,27 +2,40 @@
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { publicFormPath } from "@/lib/publicFormUrl";
 
-export default function ShareView({ slug, enabled }: { slug: string; enabled: boolean }) {
+export default function ShareView({
+  slug,
+  clientSlug,
+  enabled,
+}: {
+  slug: string;
+  /** The form owner's own slug — builds the canonical
+   * /<client-slug>/<form-slug> link; falls back to the legacy /f/<slug>
+   * path when the owner couldn't be resolved (shouldn't normally happen). */
+  clientSlug: string | null;
+  enabled: boolean;
+}) {
+  const path = publicFormPath(clientSlug, slug);
   // Start with the relative path so the server-rendered markup and the
   // client's first render match exactly (no `window` access at render
   // time). Once mounted, upgrade it to the full origin URL — the setState
   // is deferred inside a .then() microtask (not a synchronous call in the
   // effect body) so it satisfies the same lint rule the QR effect below
   // does, and it also means this update only ever happens post-hydration.
-  const [publicUrl, setPublicUrl] = useState(() => `/f/${slug}`);
+  const [publicUrl, setPublicUrl] = useState(() => path);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (!cancelled) setPublicUrl(`${window.location.origin}/f/${slug}`);
+      if (!cancelled) setPublicUrl(`${window.location.origin}${path}`);
     });
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [path]);
 
   useEffect(() => {
     let cancelled = false;

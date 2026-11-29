@@ -4,17 +4,22 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import type { FormDefinition } from "@/lib/formSchema";
+import { publicFormPath } from "@/lib/publicFormUrl";
 
 export default function Dashboard({
   initialForms,
   ownerQuery,
   viewingClientName,
+  clientSlug,
 }: {
   initialForms: FormDefinition[];
   /** "" for your own forms, or "?client=<id>" when an admin is managing a
    * specific client's dashboard — appended to the list/create endpoints. */
   ownerQuery: string;
   viewingClientName?: string;
+  /** The slug of the account these forms belong to — every form here
+   * shares the same owner, so this builds every card's public link. */
+  clientSlug: string;
 }) {
   const router = useRouter();
   const [forms, setForms] = useState(initialForms);
@@ -128,6 +133,7 @@ export default function Dashboard({
             <FormCard
               key={form.slug}
               form={form}
+              clientSlug={clientSlug}
               menuOpen={openMenuSlug === form.slug}
               onToggleMenu={() => setOpenMenuSlug((prev) => (prev === form.slug ? null : form.slug))}
               onCloseMenu={() => setOpenMenuSlug(null)}
@@ -214,6 +220,7 @@ export default function Dashboard({
 
 function FormCard({
   form,
+  clientSlug,
   menuOpen,
   onToggleMenu,
   onCloseMenu,
@@ -222,6 +229,7 @@ function FormCard({
   onRename,
 }: {
   form: FormDefinition;
+  clientSlug: string;
   menuOpen: boolean;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
@@ -229,18 +237,19 @@ function FormCard({
   onDuplicate: () => void;
   onRename: () => void;
 }) {
+  const path = publicFormPath(clientSlug, form.slug);
   return (
     <div className="relative rounded-lg border border-gray-200 bg-white p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-base font-semibold text-gray-900">{form.name}</h3>
           <a
-            href={`/f/${form.slug}`}
+            href={path}
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-gray-500 hover:text-green-700 hover:underline"
           >
-            /f/{form.slug} ↗
+            {path} ↗
           </a>
         </div>
         <button

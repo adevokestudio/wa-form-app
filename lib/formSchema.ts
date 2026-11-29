@@ -196,6 +196,27 @@ export const FIELD_TYPES: FieldTypeMeta[] = [
   },
 ];
 
+/** Field types where a sample-format placeholder actually helps (plain
+ * single-value text inputs) — not choice/checkbox/dropdown (options speak
+ * for themselves), not date/rating (native picker / stars need no hint),
+ * and not the upload/signature/formula/payment Advanced types. A new field
+ * of one of these types is pre-filled from DEFAULT_PLACEHOLDERS below, and
+ * the builder only shows a "Placeholder" input for these types. */
+export const PLACEHOLDER_FIELD_TYPES: FieldType[] = ["text", "paragraph", "number", "email", "phone"];
+
+/** Default "input guide" shown greyed-out inside the field until the
+ * respondent starts typing — e.g. "Name" shows "John Doe" so it's obvious
+ * what format is expected. Only a starting point: the builder lets each one
+ * be edited or cleared per field via FormField.placeholder, which always
+ * wins over this default when set. */
+export const DEFAULT_PLACEHOLDERS: Partial<Record<FieldType, string>> = {
+  text: "John Doe",
+  paragraph: "Type your message here…",
+  number: "e.g. 2",
+  email: "name@example.com",
+  phone: "07X XXX XXXX",
+};
+
 export type ConditionOperator = "equals" | "not_equals" | "contains";
 
 /** Shows this field only when another field's answer matches. Powers
@@ -287,6 +308,22 @@ export interface FormNotificationSettings {
  * (round-robin across a team) isn't built yet. */
 export type TeamMode = "single" | "distribute" | "conditional";
 
+/** One pickable attribute for a product — e.g. "Size" with options
+ * ["Small", "Medium", "Large"], or "Colour" with ["Red", "Yellow"]. A
+ * product with variant groups needs one option from each group chosen
+ * before it can be added to the cart (see app/f/[slug]/Catalog.tsx); every
+ * combination shares the product's one price — this is a selector, not
+ * per-variant pricing or stock tracking. */
+export interface CatalogVariantGroup {
+  id: string;
+  name: string;
+  options: string[];
+}
+
+export function makeVariantGroupId(): string {
+  return `vg_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** One item in a form's WhatsApp Catalogue/Cart (the premium shopping-cart
  * feature — see lib/ordersStore.ts for the order side of it). */
 export interface CatalogProduct {
@@ -299,6 +336,12 @@ export interface CatalogProduct {
   /** Hides it from the public catalogue without losing it / its past
    * orders — same "soft disable" pattern as FormDefinition.enabled. */
   active: boolean;
+  /** Optional variant option groups (e.g. Size, Colour) — when set and
+   * non-empty, a respondent must choose one option from every group before
+   * adding this product to their cart (e.g. a clothing item's Size +
+   * Colour). Left unset/empty, the product behaves exactly as before
+   * (plain quantity stepper, no selection step). */
+  variantGroups?: CatalogVariantGroup[];
 }
 
 export type CatalogPaymentMethod = "paypal" | "payhere" | "cod" | "bank_transfer";

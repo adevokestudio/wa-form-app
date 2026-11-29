@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { publicFormPath } from "@/lib/publicFormUrl";
 
 /** Shared top bar for every /builder/[slug]/* page — Build / Share /
  * Responses on the left (matching each to its own route so the browser
@@ -13,10 +14,15 @@ export default function TopNav({
   slug,
   formName,
   catalogEnabled = false,
+  clientSlug = null,
 }: {
   slug: string;
   formName: string;
   catalogEnabled?: boolean;
+  /** The form owner's own slug — builds the "Open ↗" link as the canonical
+   * /<client-slug>/<form-slug> path; falls back to /f/<slug> when the
+   * owner couldn't be resolved (shouldn't normally happen). */
+  clientSlug?: string | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -59,7 +65,7 @@ export default function TopNav({
         </div>
         <div className="flex items-center gap-2">
           <a
-            href={`/f/${slug}`}
+            href={publicFormPath(clientSlug, slug)}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:border-gray-400"

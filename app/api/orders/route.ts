@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { withApiError } from "@/lib/apiRoute";
 import { getForm } from "@/lib/formsStore";
-import { getUserById } from "@/lib/usersStore";
+import { publicFormPath } from "@/lib/publicFormUrl";
+import { getOrAssignUserSlug, getUserById } from "@/lib/usersStore";
 import {
   appendOrder,
   listOrdersForOwner,
@@ -73,7 +74,37 @@ export const POST = withApiError(async (request: NextRequest) => {
     const quantity = Math.max(1, Math.min(999, Math.floor(Number(raw?.quantity) || 0)));
     const product = catalog.products.find((p) => p.id === productId && p.active);
     if (!product || quantity < 1) continue;
-    items.push({ productId: product.id, name: product.name, price: product.price, quantity });
+
+    // A product with variant groups (Size, Colour, …) needs a valid
+    // selection from every group — resolved against the product's own
+    // saved options, never trusted as freeform text from the client, the
+    // same way price/total are always recomputed server-side rather than
+    // accepted from the browser. A product with no groups ignores
+    // `variants` entirely (nothing to validate).
+    const groups = product.variantGroups ?? [];
+    let variantLabel: string | undefined;
+    if (groups.length > 0) {
+      const rawVariants = raw?.variants && typeof raw.variants === "object" ? raw.variants : {};
+      const resolved: string[] = [];
+      let valid = true;
+      for (const group of groups) {
+        const choice = typeof rawVariants[group.id] === "string" ? rawVariants[group.id] : "";
+        if (!group.options.includes(choice)) {
+          valid = false;
+          break;
+        }
+        resolved.push(choice);
+      }
+      if (!valid) continue;
+      variantLabel = resolved.join(" / ");
+    }
+
+    items.push({
+      productId: product.id,
+      name: variantLabel ? `${product.name} (${variantLabel})` : product.name,
+      price: product.price,
+      quantity,
+    });
   }
 
   if (items.length === 0) {
@@ -113,6 +144,12 @@ export const POST = withApiError(async (request: NextRequest) => {
       }
       status = "pending_payment";
       const origin = request.nextUrl.origin;
+      // The old "/f/<slug>" path still works (it redirects), but build the
+      // canonical "/<client-slug>/<slug>" link here directly so the
+      // customer's bounce back from PayHere lands on the real URL instead
+      // of taking an extra redirect hop.
+      const clientSlug = await getOrAssignUserSlug(owner);
+      const formPath = publicFormPath(clientSlug, formSlug);
       payhereActionUrl = payhereCheckoutUrl(owner.payHereSandbox);
       payhereFields = buildPayhereCheckoutFields({
         merchantId: owner.payHereMerchantId,
@@ -122,8 +159,8 @@ export const POST = withApiError(async (request: NextRequest) => {
         currency,
         itemsDescription: items.map((i) => `${i.name} x${i.quantity}`).join(", "),
         buyer: { name, phone, address },
-        returnUrl: `${origin}/f/${formSlug}?order=${orderId}&payhere=return`,
-        cancelUrl: `${origin}/f/${formSlug}?order=${orderId}&payhere=cancel`,
+        returnUrl: `${origin}${formPath}?order=${orderId}&payhere=return`,
+        cancelUrl: `${origin}${formPath}?order=${orderId}&payhere=cancel`,
         notifyUrl: `${origin}/api/payhere/notify`,
       });
       break;

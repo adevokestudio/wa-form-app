@@ -18,7 +18,13 @@ const NAV_ITEMS: { id: SettingsTab; label: string }[] = [
   { id: "integrations", label: "Integrations" },
 ];
 
-export default function SettingsShell({ initialForm }: { initialForm: FormDefinition }) {
+export default function SettingsShell({
+  initialForm,
+  clientSlug,
+}: {
+  initialForm: FormDefinition;
+  clientSlug: string | null;
+}) {
   const [tab, setTab] = useState<SettingsTab>("general");
 
   return (
@@ -39,7 +45,7 @@ export default function SettingsShell({ initialForm }: { initialForm: FormDefini
       </nav>
 
       <div className="min-w-0 flex-1">
-        {tab === "general" && <GeneralPanel initialForm={initialForm} />}
+        {tab === "general" && <GeneralPanel initialForm={initialForm} clientSlug={clientSlug} />}
         {tab === "notifications" && <NotificationsPanel />}
         {tab === "seo" && <SeoPanel initialForm={initialForm} />}
         {tab === "team" && <TeamPanel initialForm={initialForm} />}

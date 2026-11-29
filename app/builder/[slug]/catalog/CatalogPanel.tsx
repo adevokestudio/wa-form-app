@@ -3,9 +3,11 @@
 import { useState } from "react";
 import {
   makeProductId,
+  makeVariantGroupId,
   type CatalogPaymentMethod,
   type CatalogProduct,
   type CatalogSettings,
+  type CatalogVariantGroup,
 } from "@/lib/formSchema";
 
 type MethodAvailability = Record<"paypal" | "payhere" | "bank_transfer", boolean>;
@@ -198,6 +200,11 @@ export default function CatalogPanel({
                   </p>
                   <p className="text-xs text-gray-500">
                     {catalog.currency} {product.price.toFixed(2)}
+                    {product.variantGroups && product.variantGroups.length > 0 && (
+                      <span className="ml-2 text-gray-400">
+                        · {product.variantGroups.map((g) => g.name).join(", ")}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <button
@@ -252,6 +259,19 @@ function ProductModal({
   const [imageUrl, setImageUrl] = useState(product?.imageUrl ?? "");
   const [active, setActive] = useState(product?.active ?? true);
   const [uploading, setUploading] = useState(false);
+  const [variantGroups, setVariantGroups] = useState<CatalogVariantGroup[]>(product?.variantGroups ?? []);
+
+  function addVariantGroup() {
+    setVariantGroups((prev) => [...prev, { id: makeVariantGroupId(), name: "", options: [] }]);
+  }
+
+  function updateVariantGroup(id: string, patch: Partial<CatalogVariantGroup>) {
+    setVariantGroups((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  }
+
+  function removeVariantGroup(id: string) {
+    setVariantGroups((prev) => prev.filter((g) => g.id !== id));
+  }
 
   async function handleImage(file: File | undefined) {
     if (!file) return;
@@ -271,6 +291,10 @@ function ProductModal({
     const parsedPrice = Number(price);
     if (!name.trim() || !Number.isFinite(parsedPrice) || parsedPrice < 0) return;
 
+    const cleanGroups = variantGroups
+      .map((g) => ({ ...g, name: g.name.trim(), options: g.options.map((o) => o.trim()).filter(Boolean) }))
+      .filter((g) => g.name && g.options.length > 0);
+
     onSave({
       id: product?.id ?? makeProductId(),
       name: name.trim(),
@@ -278,6 +302,7 @@ function ProductModal({
       price: parsedPrice,
       imageUrl: imageUrl || undefined,
       active,
+      variantGroups: cleanGroups.length > 0 ? cleanGroups : undefined,
     });
   }
 
@@ -327,6 +352,54 @@ function ProductModal({
                 <img src={imageUrl} alt="" className="h-16 w-16 rounded-md border border-gray-200 object-cover" />
               )}
             </label>
+            <div className="flex flex-col gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-gray-700">Variants (optional)</span>
+                <button
+                  type="button"
+                  onClick={addVariantGroup}
+                  className="text-xs font-medium text-green-700 hover:underline"
+                >
+                  + Add option (e.g. Size)
+                </button>
+              </div>
+              {variantGroups.length === 0 ? (
+                <p className="text-xs text-gray-400">
+                  Add option groups like Size or Colour if the customer needs to choose one before adding this to
+                  their cart.
+                </p>
+              ) : (
+                variantGroups.map((group) => (
+                  <div key={group.id} className="flex flex-col gap-1 rounded-md border border-gray-200 bg-white p-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={group.name}
+                        onChange={(e) => updateVariantGroup(group.id, { name: e.target.value })}
+                        placeholder="Option name, e.g. Size"
+                        className="flex-1 rounded border border-gray-300 px-2 py-1 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeVariantGroup(group.id)}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <textarea
+                      value={group.options.join("\n")}
+                      onChange={(e) =>
+                        updateVariantGroup(group.id, { options: e.target.value.split("\n") })
+                      }
+                      rows={Math.max(2, group.options.length)}
+                      placeholder={"One choice per line, e.g.\nSmall\nMedium\nLarge"}
+                      className="rounded border border-gray-300 px-2 py-1 font-mono text-xs"
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
               Visible in the catalogue

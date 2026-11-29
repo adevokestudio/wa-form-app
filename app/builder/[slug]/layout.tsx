@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { canAccessForm, requireUser } from "@/lib/auth";
 import { getForm } from "@/lib/formsStore";
-import { getUserById } from "@/lib/usersStore";
+import { getOrAssignUserSlug, getUserById } from "@/lib/usersStore";
 import TopNav from "./TopNav";
 
 // Every page here depends on who's logged in and which form they own —
@@ -27,10 +27,16 @@ export default async function BuilderLayout({
   // the form's actual owner, not the signed-in user, so an admin viewing
   // a specific client's form (?client=<id>) sees that client's setting.
   const owner = form.ownerId ? await getUserById(form.ownerId) : null;
+  const clientSlug = owner ? await getOrAssignUserSlug(owner) : null;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <TopNav slug={form.slug} formName={form.name} catalogEnabled={owner?.catalogEnabled ?? false} />
+      <TopNav
+        slug={form.slug}
+        formName={form.name}
+        catalogEnabled={owner?.catalogEnabled ?? false}
+        clientSlug={clientSlug}
+      />
       <div className="mx-auto max-w-5xl px-4 py-6">{children}</div>
     </div>
   );

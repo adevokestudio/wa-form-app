@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getForm } from "@/lib/formsStore";
+import { getOrAssignUserSlug, getUserById } from "@/lib/usersStore";
 import ShareView from "./ShareView";
 
 export default async function SharePage({
@@ -12,5 +13,8 @@ export default async function SharePage({
     notFound();
   }
 
-  return <ShareView slug={form.slug} enabled={form.enabled ?? true} />;
+  const owner = form.ownerId ? await getUserById(form.ownerId) : null;
+  const clientSlug = owner ? await getOrAssignUserSlug(owner) : null;
+
+  return <ShareView slug={form.slug} clientSlug={clientSlug} enabled={form.enabled ?? true} />;
 }
