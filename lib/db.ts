@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import initSqlJs, { type Database } from "sql.js";
+import { allFeatureIds } from "./features";
 
 /**
  * Accounts database — a real SQLite database (via sql.js, which compiles
@@ -53,6 +54,17 @@ const MIGRATIONS: string[] = [
   // tested the flow and switched this off themselves.
   `ALTER TABLE users ADD COLUMN payHereSandbox INTEGER NOT NULL DEFAULT 1`,
   `ALTER TABLE users ADD COLUMN bankTransferDetails TEXT NOT NULL DEFAULT ''`,
+  // Client tiers / per-feature entitlements (Free/Basic/Advanced/Pro/Premium
+  // — see lib/features.ts). Existing accounts, created before any of this
+  // existed, are grandfathered to "premium" with every feature already
+  // unlocked and no form limit, rather than suddenly losing access to field
+  // types or form creation they were already relying on; only *new* clients
+  // created after this shipped get a real starter tier (createUser always
+  // passes explicit values, so this column default only matters for rows
+  // that already existed before this migration ran).
+  `ALTER TABLE users ADD COLUMN tier TEXT NOT NULL DEFAULT 'premium'`,
+  `ALTER TABLE users ADD COLUMN formLimit INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN enabledFeatures TEXT NOT NULL DEFAULT '${JSON.stringify(allFeatureIds())}'`,
 ];
 
 function runMigrations(db: Database): void {

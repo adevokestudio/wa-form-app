@@ -247,7 +247,7 @@ function FieldInput({
 
     case "text":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <input
             required={field.required}
             value={(value as string) ?? ""}
@@ -259,7 +259,7 @@ function FieldInput({
 
     case "paragraph":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <textarea
             required={field.required}
             value={(value as string) ?? ""}
@@ -272,7 +272,7 @@ function FieldInput({
 
     case "email":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <input
             type="email"
             required={field.required}
@@ -285,7 +285,7 @@ function FieldInput({
 
     case "phone":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <input
             type="tel"
             required={field.required}
@@ -299,7 +299,7 @@ function FieldInput({
 
     case "number":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <input
             type="number"
             required={field.required}
@@ -312,7 +312,7 @@ function FieldInput({
 
     case "date":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <input
             type="date"
             required={field.required}
@@ -325,7 +325,7 @@ function FieldInput({
 
     case "dropdown":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <select
             required={field.required}
             value={(value as string) ?? ""}
@@ -346,7 +346,7 @@ function FieldInput({
 
     case "choice":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <div className="flex flex-col gap-1">
             {(field.options ?? []).map((option) => (
               <label key={option} className="flex items-center gap-2 text-sm text-gray-700">
@@ -366,7 +366,7 @@ function FieldInput({
 
     case "checkbox":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <div className="flex flex-col gap-1">
             {(field.options ?? []).map((option) => (
               <label key={option} className="flex items-center gap-2 text-sm text-gray-700">
@@ -385,7 +385,7 @@ function FieldInput({
     case "rating": {
       const current = Number(value) || 0;
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -405,7 +405,7 @@ function FieldInput({
 
     case "booking":
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <div className="flex flex-wrap gap-2">
             {(field.options ?? []).map((slot) => {
               const taken = takenSlots.includes(slot);
@@ -440,7 +440,7 @@ function FieldInput({
       const result = evaluateFormula(field.formula ?? "", values);
       const display = formatFormulaResult(result, field.type === "quote" ? field.currencyPrefix : undefined);
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           <div
             className={
               field.type === "quote"
@@ -470,7 +470,7 @@ function FieldInput({
         }
       }
       return (
-        <LabeledField label={field.label}>
+        <LabeledField label={field.label} description={field.description}>
           {href ? (
             <a
               href={href}
@@ -526,10 +526,19 @@ function FieldInput({
   }
 }
 
-function LabeledField({ label, children }: { label: string; children: React.ReactNode }) {
+function LabeledField({
+  label,
+  description,
+  children,
+}: {
+  label: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-sm font-medium text-gray-700">{label}</label>
+      {description && <p className="-mt-0.5 text-xs text-gray-500">{description}</p>}
       {children}
     </div>
   );
@@ -571,7 +580,7 @@ function FileUploadField({
   }
 
   return (
-    <LabeledField label={field.label}>
+    <LabeledField label={field.label} description={field.description}>
       <input
         type="file"
         accept={accept}
@@ -648,7 +657,7 @@ function VoiceNoteField({
   }
 
   return (
-    <LabeledField label={field.label}>
+    <LabeledField label={field.label} description={field.description}>
       <div className="flex items-center gap-3">
         {!recording ? (
           <button
@@ -757,7 +766,7 @@ function SignatureField({
   }
 
   return (
-    <LabeledField label={field.label}>
+    <LabeledField label={field.label} description={field.description}>
       <canvas
         ref={canvasRef}
         width={320}

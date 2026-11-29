@@ -24,23 +24,28 @@ export default function Dashboard({
   const [openMenuSlug, setOpenMenuSlug] = useState<string | null>(null);
   const [renamingSlug, setRenamingSlug] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [toastError, setToastError] = useState<string | null>(null);
 
   async function handleCreate() {
     setCreating(true);
+    setCreateError(null);
     try {
       const res = await fetch(`/api/forms${ownerQuery}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newName }),
       });
-      const data = await res.json();
-      if (res.ok && data.form?.slug) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.form?.slug) {
+        setShowCreate(false);
+        setNewName("");
         router.push(`/builder/${data.form.slug}`);
+        return;
       }
+      setCreateError(data?.error || "Couldn't create that form — try again.");
     } finally {
       setCreating(false);
-      setShowCreate(false);
-      setNewName("");
     }
   }
 
@@ -53,9 +58,14 @@ export default function Dashboard({
 
   async function handleDuplicate(slug: string) {
     setOpenMenuSlug(null);
+    setToastError(null);
     const res = await fetch(`/api/forms/${slug}/duplicate`, { method: "POST" });
-    const data = await res.json();
-    if (res.ok && data.form) setForms((prev) => [...prev, data.form]);
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.form) {
+      setForms((prev) => [...prev, data.form]);
+    } else {
+      setToastError(data?.error || "Couldn't duplicate that form — try again.");
+    }
   }
 
   function startRename(form: FormDefinition) {
@@ -98,7 +108,10 @@ export default function Dashboard({
         </h1>
         <button
           type="button"
-          onClick={() => setShowCreate(true)}
+          onClick={() => {
+            setCreateError(null);
+            setShowCreate(true);
+          }}
           className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
         >
           + New Form
@@ -157,6 +170,7 @@ export default function Dashboard({
               {creating ? "Creating…" : "Create"}
             </button>
           </div>
+          {createError && <p className="mt-2 text-xs text-red-600">{createError}</p>}
         </Modal>
       )}
 
@@ -187,6 +201,12 @@ export default function Dashboard({
             </button>
           </div>
         </Modal>
+      )}
+
+      {toastError && (
+        <p className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-md bg-red-600 px-4 py-2 text-sm text-white shadow-lg">
+          {toastError}
+        </p>
       )}
     </main>
   );

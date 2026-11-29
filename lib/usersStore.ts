@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { getDb, persist } from "./db";
+import { allFeatureIds, TIER_PRESETS, type ClientTier } from "./features";
 
 export type UserRole = "admin" | "client";
 export type UserStatus = "active" | "disabled";
@@ -27,6 +28,17 @@ export interface User {
    * can't take a real payment before the client has tested it. */
   payHereSandbox: boolean;
   bankTransferDetails: string;
+  /** Plan tier — mainly a convenience preset for the admin panel (picking
+   * one fills in `enabledFeatures`/`formLimit`); what actually gates the
+   * builder is `enabledFeatures` below, which the admin can customize past
+   * whatever the tier preset started with. */
+  tier: ClientTier;
+  /** Max forms this account can create; 0 means unlimited. */
+  formLimit: number;
+  /** Which non-Catalogue client-side features this account can use (field
+   * types from lib/features.ts's FEATURE_CATALOG, plus "conditionalLogic")
+   * — only enforced for the "client" role; an admin always has everything. */
+  enabledFeatures: string[];
 }
 
 /** What's safe to send to the browser / use in a session — never the
@@ -58,7 +70,24 @@ function rowToUser(row: Record<string, unknown>): User {
     payHereMerchantSecret: String(row.payHereMerchantSecret ?? ""),
     payHereSandbox: Number(row.payHereSandbox ?? 1) !== 0,
     bankTransferDetails: String(row.bankTransferDetails ?? ""),
+    tier: (row.tier as ClientTier) ?? "premium",
+    formLimit: Number(row.formLimit ?? 0),
+    enabledFeatures: parseFeatureList(row.enabledFeatures),
   };
+}
+
+/** `enabledFeatures` is stored as a JSON array in a TEXT column — this
+ * tolerates it being missing, blank, or (in principle) corrupted, falling
+ * back to "everything unlocked" rather than locking an account out by
+ * accident. */
+function parseFeatureList(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw) return allFeatureIds();
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((f) => typeof f === "string") : allFeatureIds();
+  } catch {
+    return allFeatureIds();
+  }
 }
 
 /** Runs a SELECT and returns every matching row as a plain object array —
@@ -126,6 +155,14 @@ export interface CreateUserInput {
   role: UserRole;
   whatsappNumber?: string;
   catalogEnabled?: boolean;
+  /** Defaults to "basic" (admin can change it right away in the Add Client
+   * form) — irrelevant for role "admin", which always bypasses tier/feature
+   * gating regardless of what's stored here. */
+  tier?: ClientTier;
+  /** Defaults to the chosen tier's preset form limit when omitted. */
+  formLimit?: number;
+  /** Defaults to the chosen tier's preset feature list when omitted. */
+  enabledFeatures?: string[];
 }
 
 export async function createUser(input: CreateUserInput): Promise<User> {
@@ -136,6 +173,9 @@ export async function createUser(input: CreateUserInput): Promise<User> {
   if (existing) {
     throw new Error("A user with that email already exists.");
   }
+
+  const tier = input.tier ?? "basic";
+  const preset = TIER_PRESETS[tier];
 
   const user: User = {
     id: makeId(),
@@ -152,13 +192,17 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     payHereMerchantSecret: "",
     payHereSandbox: true,
     bankTransferDetails: "",
+    tier,
+    formLimit: input.formLimit ?? preset.formLimit,
+    enabledFeatures: input.enabledFeatures ?? preset.features,
   };
 
   db.run(
     `INSERT INTO users (
        id, email, passwordHash, name, role, whatsappNumber, status, createdAt,
-       catalogEnabled, paypalMeUsername, payHereMerchantId, payHereMerchantSecret, payHereSandbox, bankTransferDetails
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       catalogEnabled, paypalMeUsername, payHereMerchantId, payHereMerchantSecret, payHereSandbox, bankTransferDetails,
+       tier, formLimit, enabledFeatures
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       user.id,
       user.email,
@@ -174,6 +218,9 @@ export async function createUser(input: CreateUserInput): Promise<User> {
       user.payHereMerchantSecret,
       user.payHereSandbox ? 1 : 0,
       user.bankTransferDetails,
+      user.tier,
+      user.formLimit,
+      JSON.stringify(user.enabledFeatures),
     ]
   );
   await persist(db);
@@ -198,6 +245,11 @@ export interface UpdateUserInput {
   payHereMerchantSecret?: string;
   payHereSandbox?: boolean;
   bankTransferDetails?: string;
+  /** Admin-only, same as catalogEnabled — set from the admin panel's Plan
+   * section (app/admin/AdminClients.tsx). */
+  tier?: ClientTier;
+  formLimit?: number;
+  enabledFeatures?: string[];
 }
 
 export async function updateUser(id: string, patch: UpdateUserInput): Promise<User | null> {
@@ -219,13 +271,16 @@ export async function updateUser(id: string, patch: UpdateUserInput): Promise<Us
     payHereSandbox: patch.payHereSandbox ?? existing.payHereSandbox,
     bankTransferDetails:
       patch.bankTransferDetails !== undefined ? patch.bankTransferDetails : existing.bankTransferDetails,
+    tier: patch.tier ?? existing.tier,
+    formLimit: patch.formLimit ?? existing.formLimit,
+    enabledFeatures: patch.enabledFeatures ?? existing.enabledFeatures,
   };
 
   db.run(
     `UPDATE users SET
        name = ?, whatsappNumber = ?, status = ?, passwordHash = ?,
        catalogEnabled = ?, paypalMeUsername = ?, payHereMerchantId = ?, payHereMerchantSecret = ?,
-       payHereSandbox = ?, bankTransferDetails = ?
+       payHereSandbox = ?, bankTransferDetails = ?, tier = ?, formLimit = ?, enabledFeatures = ?
      WHERE id = ?`,
     [
       next.name,
@@ -238,6 +293,9 @@ export async function updateUser(id: string, patch: UpdateUserInput): Promise<Us
       next.payHereMerchantSecret,
       next.payHereSandbox ? 1 : 0,
       next.bankTransferDetails,
+      next.tier,
+      next.formLimit,
+      JSON.stringify(next.enabledFeatures),
       id,
     ]
   );

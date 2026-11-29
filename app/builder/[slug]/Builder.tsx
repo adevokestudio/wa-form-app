@@ -83,11 +83,21 @@ const FIELD_ICON: Record<FieldType, string> = {
   payment: "Pay",
 };
 
+/** What this viewer is allowed to use in this builder — an admin always
+ * gets `allFieldTypes: true` (and every other switch on); a client editing
+ * their own form gets the field types / features their account has been
+ * granted (see lib/features.ts and app/builder/[slug]/page.tsx, which
+ * resolves this). */
+export type BuilderEntitlements =
+  | { allFieldTypes: true; conditionalLogic: true }
+  | { allFieldTypes: false; fieldTypes: FieldType[]; conditionalLogic: boolean };
+
 type BuilderProps = {
   initialForm: FormDefinition;
+  entitlements: BuilderEntitlements;
 };
 
-export default function Builder({ initialForm }: BuilderProps) {
+export default function Builder({ initialForm, entitlements }: BuilderProps) {
   const [fields, setFields] = useState<FormField[]>(initialForm.fields);
   const [showPicker, setShowPicker] = useState(fields.length === 0);
   const [pickerTab, setPickerTab] = useState<"basic" | "advanced">("basic");
@@ -96,6 +106,18 @@ export default function Builder({ initialForm }: BuilderProps) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  // Filter the two palette tabs down to whatever this viewer is actually
+  // entitled to — an admin (allFieldTypes: true) always sees every type;
+  // a client sees only the ones granted on their account, so e.g. a Free
+  // client simply doesn't see "Calculation" or "Payment Link" show up to
+  // drag in, while an admin editing that same client's form still does.
+  const allowedTypes = entitlements.allFieldTypes ? null : new Set<FieldType>(entitlements.fieldTypes);
+  const basicFieldTypes = allowedTypes ? BASIC_FIELD_TYPES.filter((f) => allowedTypes.has(f.type)) : BASIC_FIELD_TYPES;
+  const advancedFieldTypes = allowedTypes
+    ? ADVANCED_FIELD_TYPES.filter((f) => allowedTypes.has(f.type))
+    : ADVANCED_FIELD_TYPES;
+  const conditionalLogicAllowed = entitlements.conditionalLogic;
 
   function addFieldAt(type: FieldType, index: number) {
     const meta = fieldTypeMeta(type);
@@ -224,6 +246,8 @@ export default function Builder({ initialForm }: BuilderProps) {
             onTabChange={setPickerTab}
             onAdd={addField}
             onClose={() => setShowPicker(false)}
+            basicFieldTypes={basicFieldTypes}
+            advancedFieldTypes={advancedFieldTypes}
           />
         )}
 
@@ -262,6 +286,7 @@ export default function Builder({ initialForm }: BuilderProps) {
                       onChange={(patch) => updateField(field.id, patch)}
                       onRemove={() => removeField(field.id)}
                       onDuplicate={() => duplicateField(field.id)}
+                      conditionalLogicAllowed={conditionalLogicAllowed}
                     />
                   ))}
                 </ul>
@@ -332,13 +357,22 @@ function AddQuestionsPanel({
   onTabChange,
   onAdd,
   onClose,
+  basicFieldTypes,
+  advancedFieldTypes,
 }: {
   tab: "basic" | "advanced";
   onTabChange: (tab: "basic" | "advanced") => void;
   onAdd: (type: FormField["type"]) => void;
   onClose: () => void;
+  basicFieldTypes: FieldTypeMeta[];
+  advancedFieldTypes: FieldTypeMeta[];
 }) {
-  const types = tab === "basic" ? BASIC_FIELD_TYPES : ADVANCED_FIELD_TYPES;
+  const types = tab === "basic" ? basicFieldTypes : advancedFieldTypes;
+  // Whether this viewer's plan hides at least one type that exists in the
+  // full catalog — lets a client understand why the list looks short
+  // without needing to know the word "plan" or "tier" themselves.
+  const isTrimmed =
+    (tab === "basic" ? basicFieldTypes.length < BASIC_FIELD_TYPES.length : advancedFieldTypes.length < ADVANCED_FIELD_TYPES.length);
 
   return (
     <aside className="w-72 flex-shrink-0 rounded-lg border border-gray-200 bg-white">
@@ -358,11 +392,22 @@ function AddQuestionsPanel({
         </TabButton>
       </div>
 
-      <ul className="max-h-[28rem] overflow-y-auto py-1">
-        {types.map((meta) => (
-          <PaletteRow key={meta.type} meta={meta} onAdd={onAdd} />
-        ))}
-      </ul>
+      {types.length === 0 ? (
+        <p className="px-4 py-6 text-xs text-gray-400">
+          Your plan doesn&apos;t include any {tab} question types yet — ask your admin to turn some on.
+        </p>
+      ) : (
+        <ul className="max-h-[28rem] overflow-y-auto py-1">
+          {types.map((meta) => (
+            <PaletteRow key={meta.type} meta={meta} onAdd={onAdd} />
+          ))}
+        </ul>
+      )}
+      {isTrimmed && types.length > 0 && (
+        <p className="border-t border-gray-100 px-4 py-2 text-[11px] text-gray-400">
+          More question types are available on a higher plan.
+        </p>
+      )}
     </aside>
   );
 }
@@ -441,12 +486,14 @@ function FieldCard({
   onChange,
   onRemove,
   onDuplicate,
+  conditionalLogicAllowed,
 }: {
   field: FormField;
   allFields: FormField[];
   onChange: (patch: Partial<FormField>) => void;
   onRemove: () => void;
   onDuplicate: () => void;
+  conditionalLogicAllowed: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: field.id,
@@ -524,7 +571,12 @@ function FieldCard({
 
       {expanded && (
         <div className="border-t border-gray-100 px-4 py-3">
-          <FieldConfig field={field} allFields={allFields} onChange={onChange} />
+          <FieldConfig
+            field={field}
+            allFields={allFields}
+            onChange={onChange}
+            conditionalLogicAllowed={conditionalLogicAllowed}
+          />
         </div>
       )}
     </li>
@@ -538,10 +590,12 @@ function FieldConfig({
   field,
   allFields,
   onChange,
+  conditionalLogicAllowed,
 }: {
   field: FormField;
   allFields: FormField[];
   onChange: (patch: Partial<FormField>) => void;
+  conditionalLogicAllowed: boolean;
 }) {
   const meta = fieldTypeMeta(field.type);
   const [showCondition, setShowCondition] = useState(Boolean(field.condition));
@@ -569,6 +623,17 @@ function FieldConfig({
           {`{${field.id}}`}
         </span>
       </div>
+
+      <label className="text-xs">
+        <span className="mb-1 block font-medium text-gray-600">Description (optional)</span>
+        <textarea
+          value={field.description ?? ""}
+          onChange={(e) => onChange({ description: e.target.value || undefined })}
+          rows={2}
+          placeholder="A short line shown under the question — leave blank for none."
+          className="w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+        />
+      </label>
 
       {meta.hasOptions && (
         <label className="text-xs">
@@ -657,22 +722,40 @@ function FieldConfig({
             Required
           </label>
 
-          {otherFields.length > 0 && field.type !== "title" && (
-            <button
-              type="button"
-              onClick={() => {
-                if (showCondition && field.condition) onChange({ condition: undefined });
-                setShowCondition((v) => !v);
-              }}
-              className="text-green-700 underline"
-            >
-              {field.condition ? "Edit condition" : "Show only if…"}
-            </button>
-          )}
+          {otherFields.length > 0 &&
+            field.type !== "title" &&
+            (conditionalLogicAllowed ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (showCondition && field.condition) onChange({ condition: undefined });
+                  setShowCondition((v) => !v);
+                }}
+                className="text-green-700 underline"
+              >
+                {field.condition ? "Edit condition" : "Show only if…"}
+              </button>
+            ) : field.condition ? (
+              // A condition set before this account's plan changed — let
+              // them remove it (that's just turning the feature off for
+              // this field), but editing it further needs the Pro plan.
+              <button
+                type="button"
+                onClick={() => onChange({ condition: undefined })}
+                className="text-gray-400 underline"
+                title="Conditional Logic is a Pro feature — ask your admin to enable it to edit this instead of just removing it."
+              >
+                Remove condition (Pro feature)
+              </button>
+            ) : (
+              <span className="text-gray-300" title="Ask your admin to enable Conditional Logic (a Pro feature).">
+                Show only if… (Pro feature)
+              </span>
+            ))}
         </div>
       )}
 
-      {showCondition && otherFields.length > 0 && (
+      {conditionalLogicAllowed && showCondition && otherFields.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 p-2 text-xs">
           <span className="text-gray-500">Show this field only if</span>
           <select

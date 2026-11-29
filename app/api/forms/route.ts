@@ -38,6 +38,25 @@ export const POST = withApiError(async (request: NextRequest) => {
   const name = typeof body?.name === "string" ? body.name : "";
 
   const owner = await getUserById(ownerId);
+
+  // The account's own form limit (0 = unlimited) applies to the account
+  // that will own the new form, regardless of whether an admin is creating
+  // it on the client's behalf — it's a cap on the client's account, not on
+  // whoever happens to click "Create." An admin who needs more room for a
+  // client raises that client's limit in Admin → Clients rather than
+  // bypassing it here.
+  if (owner?.role === "client" && owner.formLimit > 0) {
+    const existing = await listForms(ownerId);
+    if (existing.length >= owner.formLimit) {
+      return NextResponse.json(
+        {
+          error: `This account's plan allows up to ${owner.formLimit} form${owner.formLimit === 1 ? "" : "s"}. Ask your admin to raise the limit to create another.`,
+        },
+        { status: 403 }
+      );
+    }
+  }
+
   const form = await createForm(name, ownerId, owner?.whatsappNumber ?? "");
   return NextResponse.json({ ok: true, form }, { status: 201 });
 });

@@ -210,6 +210,10 @@ export interface FormField {
   id: string;
   type: FieldType;
   label: string;
+  /** A short optional line shown under the label on the public form — e.g.
+   * "Include your order number if you have one." Entirely optional: most
+   * fields won't have one, and leaving it blank shows nothing extra. */
+  description?: string;
   required?: boolean;
   placeholder?: string;
   /** Choices for choice / checkbox / dropdown / booking fields. For

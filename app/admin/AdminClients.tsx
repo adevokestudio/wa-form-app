@@ -2,7 +2,21 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import {
+  CLIENT_TIERS,
+  TIER_PRESETS,
+  featureDefsByGroup,
+  tierLabel,
+  type ClientTier,
+  type FeatureGroup,
+} from "@/lib/features";
 import type { PublicUser } from "@/lib/usersStore";
+
+const GROUP_LABELS: Record<FeatureGroup, string> = {
+  basic: "Basic",
+  advanced: "Advanced",
+  pro: "Pro",
+};
 
 export default function AdminClients({ initialClients }: { initialClients: PublicUser[] }) {
   const [clients, setClients] = useState(initialClients);
@@ -64,6 +78,7 @@ export default function AdminClients({ initialClients }: { initialClients: Publi
                 <th className="px-4 py-2 font-medium">Name</th>
                 <th className="px-4 py-2 font-medium">Email</th>
                 <th className="px-4 py-2 font-medium">WhatsApp number</th>
+                <th className="px-4 py-2 font-medium">Plan</th>
                 <th className="px-4 py-2 font-medium">Catalogue</th>
                 <th className="px-4 py-2 font-medium">Status</th>
                 <th className="px-4 py-2 font-medium"></th>
@@ -75,6 +90,14 @@ export default function AdminClients({ initialClients }: { initialClients: Publi
                   <td className="px-4 py-3 font-medium text-gray-900">{client.name}</td>
                   <td className="px-4 py-3 text-gray-600">{client.email}</td>
                   <td className="px-4 py-3 text-gray-600">{client.whatsappNumber || "—"}</td>
+                  <td className="px-4 py-3">
+                    <span className="inline-block rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                      {tierLabel(client.tier)}
+                    </span>
+                    <span className="ml-1 text-xs text-gray-400">
+                      {client.formLimit === 0 ? "unlimited forms" : `${client.formLimit} forms max`}
+                    </span>
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -180,7 +203,18 @@ function AddClientModal({
   const [password, setPassword] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [catalogEnabled, setCatalogEnabled] = useState(false);
+  const [tier, setTier] = useState<ClientTier>("basic");
+  const [formLimit, setFormLimit] = useState(TIER_PRESETS.basic.formLimit);
+  const [enabledFeatures, setEnabledFeatures] = useState<string[]>(TIER_PRESETS.basic.features);
   const [saving, setSaving] = useState(false);
+
+  function handleTierChange(nextTier: ClientTier) {
+    setTier(nextTier);
+    const preset = TIER_PRESETS[nextTier];
+    setFormLimit(preset.formLimit);
+    setEnabledFeatures(preset.features);
+    if (nextTier !== "premium") setCatalogEnabled(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -189,7 +223,16 @@ function AddClientModal({
       const res = await fetch("/api/admin/clients", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, whatsappNumber, catalogEnabled }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          whatsappNumber,
+          catalogEnabled,
+          tier,
+          formLimit,
+          enabledFeatures,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -246,22 +289,16 @@ function AddClientModal({
               className="rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </Field>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={catalogEnabled}
-              onChange={(e) => setCatalogEnabled(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium text-gray-700">Enable WhatsApp Catalogue (premium)</span>
-              <br />
-              <span className="text-xs text-gray-400">
-                Lets this client build a product catalogue with a cart, and accept PayPal, PayHere, cash on
-                delivery, or bank transfer at checkout.
-              </span>
-            </span>
-          </label>
+          <PlanFields
+            tier={tier}
+            onTierChange={handleTierChange}
+            formLimit={formLimit}
+            onFormLimitChange={setFormLimit}
+            enabledFeatures={enabledFeatures}
+            onFeaturesChange={setEnabledFeatures}
+            catalogEnabled={catalogEnabled}
+            onCatalogChange={setCatalogEnabled}
+          />
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -299,7 +336,18 @@ function EditClientModal({
   const [whatsappNumber, setWhatsappNumber] = useState(client.whatsappNumber);
   const [newPassword, setNewPassword] = useState("");
   const [catalogEnabled, setCatalogEnabled] = useState(client.catalogEnabled);
+  const [tier, setTier] = useState<ClientTier>(client.tier);
+  const [formLimit, setFormLimit] = useState(client.formLimit);
+  const [enabledFeatures, setEnabledFeatures] = useState<string[]>(client.enabledFeatures);
   const [saving, setSaving] = useState(false);
+
+  function handleTierChange(nextTier: ClientTier) {
+    setTier(nextTier);
+    const preset = TIER_PRESETS[nextTier];
+    setFormLimit(preset.formLimit);
+    setEnabledFeatures(preset.features);
+    if (nextTier !== "premium") setCatalogEnabled(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -313,6 +361,9 @@ function EditClientModal({
           whatsappNumber,
           password: newPassword || undefined,
           catalogEnabled,
+          tier,
+          formLimit,
+          enabledFeatures,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -358,22 +409,16 @@ function EditClientModal({
               className="rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </Field>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={catalogEnabled}
-              onChange={(e) => setCatalogEnabled(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              <span className="font-medium text-gray-700">Enable WhatsApp Catalogue (premium)</span>
-              <br />
-              <span className="text-xs text-gray-400">
-                Lets this client build a product catalogue with a cart, and accept PayPal, PayHere, cash on
-                delivery, or bank transfer at checkout.
-              </span>
-            </span>
-          </label>
+          <PlanFields
+            tier={tier}
+            onTierChange={handleTierChange}
+            formLimit={formLimit}
+            onFormLimitChange={setFormLimit}
+            enabledFeatures={enabledFeatures}
+            onFeaturesChange={setEnabledFeatures}
+            catalogEnabled={catalogEnabled}
+            onCatalogChange={setCatalogEnabled}
+          />
         </div>
         <div className="mt-5 flex justify-end gap-2">
           <button
@@ -393,6 +438,117 @@ function EditClientModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** The Plan section shown in both the Add and Edit client modals — tier
+ * preset, form limit, and the Basic/Advanced/Pro feature checklist, plus
+ * the Premium-only Catalogue switch. Picking a tier re-fills the limit and
+ * feature list from its preset; the admin can still fine-tune every box
+ * afterwards, which is how two clients on the same tier end up with
+ * different bundles. */
+function PlanFields({
+  tier,
+  onTierChange,
+  formLimit,
+  onFormLimitChange,
+  enabledFeatures,
+  onFeaturesChange,
+  catalogEnabled,
+  onCatalogChange,
+}: {
+  tier: ClientTier;
+  onTierChange: (tier: ClientTier) => void;
+  formLimit: number;
+  onFormLimitChange: (limit: number) => void;
+  enabledFeatures: string[];
+  onFeaturesChange: (features: string[]) => void;
+  catalogEnabled: boolean;
+  onCatalogChange: (enabled: boolean) => void;
+}) {
+  const proAllowed = tier === "pro" || tier === "premium";
+  const catalogAllowed = tier === "premium";
+
+  function toggleFeature(id: string, checked: boolean) {
+    onFeaturesChange(checked ? [...new Set([...enabledFeatures, id])] : enabledFeatures.filter((f) => f !== id));
+  }
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-gray-100 pt-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Plan</p>
+
+      <div className="flex gap-3">
+        <Field label="Tier">
+          <select
+            value={tier}
+            onChange={(e) => onTierChange(e.target.value as ClientTier)}
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+          >
+            {CLIENT_TIERS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Form limit" hint="0 = unlimited">
+          <input
+            type="number"
+            min={0}
+            value={formLimit}
+            onChange={(e) => onFormLimitChange(Math.max(0, Number(e.target.value) || 0))}
+            className="w-24 rounded-md border border-gray-300 px-3 py-2 text-sm"
+          />
+        </Field>
+      </div>
+
+      {(["basic", "advanced", "pro"] as FeatureGroup[]).map((group) => (
+        <div key={group}>
+          <p className="mb-1 text-xs font-medium text-gray-500">{GROUP_LABELS[group]}</p>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {featureDefsByGroup(group).map((feature) => {
+              const locked = group === "pro" && !proAllowed;
+              return (
+                <label
+                  key={feature.id}
+                  className={`flex items-center gap-1.5 text-xs ${locked ? "text-gray-300" : "text-gray-700"}`}
+                  title={locked ? "Requires the Pro or Premium tier" : feature.description}
+                >
+                  <input
+                    type="checkbox"
+                    checked={enabledFeatures.includes(feature.id)}
+                    disabled={locked}
+                    onChange={(e) => toggleFeature(feature.id, e.target.checked)}
+                  />
+                  {feature.label}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <label
+        className={`flex items-start gap-2 text-sm ${catalogAllowed ? "" : "opacity-50"}`}
+        title={catalogAllowed ? undefined : "Requires the Premium tier"}
+      >
+        <input
+          type="checkbox"
+          checked={catalogEnabled}
+          disabled={!catalogAllowed}
+          onChange={(e) => onCatalogChange(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          <span className="font-medium text-gray-700">WhatsApp Catalogue (Premium)</span>
+          <br />
+          <span className="text-xs text-gray-400">
+            Lets this client build a product catalogue with a cart, and accept PayPal, PayHere, cash on delivery,
+            or bank transfer at checkout.
+          </span>
+        </span>
+      </label>
+    </div>
   );
 }
 

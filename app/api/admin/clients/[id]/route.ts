@@ -1,7 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/apiAuth";
 import { withApiError } from "@/lib/apiRoute";
+import { CLIENT_TIERS, FEATURE_CATALOG, type ClientTier } from "@/lib/features";
 import { deleteUser, getUserById, toPublicUser, updateUser } from "@/lib/usersStore";
+
+const VALID_TIERS = new Set<string>(CLIENT_TIERS.map((t) => t.value));
+const VALID_FEATURE_IDS = new Set(FEATURE_CATALOG.map((f) => f.id));
+
+function parseTier(value: unknown): ClientTier | undefined {
+  return typeof value === "string" && VALID_TIERS.has(value) ? (value as ClientTier) : undefined;
+}
+
+function parseFeatureList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((f) => typeof f === "string" && VALID_FEATURE_IDS.has(f));
+}
+
+function parseFormLimit(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.floor(value);
+}
 
 export const PATCH = withApiError(async (request: NextRequest, context: RouteContext<"/api/admin/clients/[id]">) => {
   const denied = await requireAdminApi();
@@ -31,6 +49,10 @@ export const PATCH = withApiError(async (request: NextRequest, context: RouteCon
     // route is already gated to admins by requireAdminApi above, so a
     // client can never grant this to themselves via /api/account.
     catalogEnabled: typeof body.catalogEnabled === "boolean" ? body.catalogEnabled : undefined,
+    // Same admin-only reasoning for the tier/feature/limit controls.
+    tier: parseTier(body.tier),
+    formLimit: parseFormLimit(body.formLimit),
+    enabledFeatures: parseFeatureList(body.enabledFeatures),
   });
 
   if (!updated) return NextResponse.json({ error: "Client not found" }, { status: 404 });
