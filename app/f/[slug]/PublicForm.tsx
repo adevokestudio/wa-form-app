@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { DEFAULT_APPOINTMENT_SCHEDULE, type CatalogPaymentMethod, type FormDefinition } from "@/lib/formSchema";
 import { computeAppointmentAvailability, type AppointmentDaySlots } from "@/lib/bookingsStore";
-import { getTakenValuesForLabel } from "@/lib/submissionsStore";
 import { getUserById } from "@/lib/usersStore";
 import Catalog from "./Catalog";
 import DynamicForm from "./DynamicForm";
@@ -36,16 +35,6 @@ export async function PublicForm({ form }: { form: FormDefinition }) {
         <p className="text-sm text-gray-500">Check back later, or contact whoever shared this link with you.</p>
       </main>
     );
-  }
-
-  // The legacy "booking" field type: which hand-typed slots are already
-  // taken, looked up by scanning past submission text (best-effort — see
-  // getTakenValuesForLabel's note on matching by label).
-  const takenSlotsByFieldId: Record<string, string[]> = {};
-  for (const field of form.fields) {
-    if (field.type === "booking") {
-      takenSlotsByFieldId[field.id] = await getTakenValuesForLabel(form.slug, field.label);
-    }
   }
 
   // The "appointment" field type: real schedule math against actual
@@ -109,7 +98,6 @@ export async function PublicForm({ form }: { form: FormDefinition }) {
         fields={form.fields}
         routingRules={form.routingRules}
         showQrFallback={form.showQrFallback ?? true}
-        takenSlotsByFieldId={takenSlotsByFieldId}
         appointmentAvailability={appointmentAvailability}
         submitButtonText={form.submitButtonText}
       />

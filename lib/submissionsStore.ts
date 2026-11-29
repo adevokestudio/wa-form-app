@@ -2,9 +2,8 @@ import { promises as fs } from "fs";
 import path from "path";
 
 /**
- * Shared JSON-file submissions store — pulled out of the API route so the
- * public form page can also read from it (needed for the Booking /
- * Appointment Slot Picker to know which slots are already taken). Same
+ * Shared JSON-file submissions store — pulled out of the API route so other
+ * server code (e.g. the builder's Responses tab) can also read from it. Same
  * "good enough for the MVP" caveat as the forms store: swap for a real
  * Postgres `submissions` table once accounts/auth exist.
  */
@@ -37,16 +36,4 @@ export async function appendSubmission(record: SubmissionRecord): Promise<void> 
 export async function listSubmissionsForForm(formSlug: string): Promise<SubmissionRecord[]> {
   const all = await readSubmissions();
   return all.filter((s) => s.formSlug === formSlug);
-}
-
-/**
- * Every value that's already been submitted under a given answer label for
- * a form — used to gray out already-booked slots on a Booking field. Labels
- * are how submissions are keyed today (see the Data model note in the plan
- * doc), so this matches on the field's current label; renaming a booking
- * field's label after it has responses will stop matching its old answers.
- */
-export async function getTakenValuesForLabel(formSlug: string, label: string): Promise<string[]> {
-  const submissions = await listSubmissionsForForm(formSlug);
-  return submissions.map((s) => s.answers[label]).filter((v): v is string => Boolean(v));
 }

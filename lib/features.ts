@@ -60,7 +60,7 @@ export const FEATURE_CATALOG: FeatureDef[] = [
   { id: "field:file", label: "File Upload", description: "Attach any file as the answer.", group: "advanced", fieldType: "file" },
   { id: "field:voice", label: "Voice Note", description: "Record and attach a short voice note.", group: "advanced", fieldType: "voice" },
   { id: "field:signature", label: "E-Signature", description: "Draw a signature for waivers/consent.", group: "advanced", fieldType: "signature" },
-  { id: "field:booking", label: "Booking Slot (legacy)", description: "Pick from slots you type in by hand.", group: "advanced", fieldType: "booking" },
+  { id: "field:booking", label: "Booking", description: "Check-in/check-out, nights, rooms and guests — for a stay or reservation.", group: "advanced", fieldType: "booking" },
   { id: "field:appointment", label: "Appointment", description: "Pick a date and time from a real schedule you set.", group: "advanced", fieldType: "appointment" },
   { id: "field:calculation", label: "Calculation", description: "Compute a value from other fields.", group: "advanced", fieldType: "calculation" },
   { id: "field:quote", label: "Live Quote Calculator", description: "A running total with a currency prefix.", group: "advanced", fieldType: "quote" },

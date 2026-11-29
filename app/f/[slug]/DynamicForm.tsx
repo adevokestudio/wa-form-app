@@ -6,6 +6,14 @@ import { buildMessage, buildWhatsAppLink, resolveDestinationNumber, type AnswerE
 import { DEFAULT_PLACEHOLDERS, evaluateCondition, type FormField, type RoutingRule } from "@/lib/formSchema";
 import { evaluateFormula, formatFormulaResult } from "@/lib/formula";
 import { combineDateTime, formatAppointmentValue, parseAppointmentValue } from "@/lib/appointmentSchedule";
+import {
+  DEFAULT_BOOKING_ANSWER,
+  decodeBookingAnswer,
+  encodeBookingAnswer,
+  formatBookingAnswer,
+  nightsBetween,
+  type BookingAnswer,
+} from "@/lib/bookingField";
 import type { AppointmentDaySlots } from "@/lib/bookingsStore";
 
 type DynamicFormProps = {
@@ -15,7 +23,6 @@ type DynamicFormProps = {
   fields: FormField[];
   routingRules?: RoutingRule[];
   showQrFallback?: boolean;
-  takenSlotsByFieldId?: Record<string, string[]>;
   /** Precomputed per-field availability for every "appointment" field,
    * keyed by field id — see computeAppointmentAvailability in
    * lib/bookingsStore.ts. Empty/missing for a field means no schedule has
@@ -52,6 +59,10 @@ function resolveFieldValue(field: FormField, values: Values): string {
   // formatted nicely ("Wed, Dec 3 · 9:00 AM") at the point it's actually
   // shown to someone (here, and in the picker's own confirmation line).
   if (field.type === "appointment") return formatAppointmentValue(value);
+  // Stored as a compact JSON blob — only formatted nicely ("Check-in: ...,
+  // 3 nights, Rooms: 2, ...") at the point it's actually shown to someone
+  // (here, and in the picker's own summary line).
+  if (field.type === "booking") return formatBookingAnswer(value);
   return value;
 }
 
@@ -75,7 +86,6 @@ export default function DynamicForm({
   fields,
   routingRules,
   showQrFallback = true,
-  takenSlotsByFieldId = {},
   appointmentAvailability = {},
   submitButtonText,
 }: DynamicFormProps) {
@@ -203,7 +213,6 @@ export default function DynamicForm({
             allFields={fields}
             values={values}
             formSlug={formSlug}
-            takenSlots={takenSlotsByFieldId[field.id] ?? []}
             availability={appointmentAvailability[field.id] ?? []}
             onChange={(v) => setValue(field.id, v)}
             onToggleCheckbox={(option, checked) => toggleCheckbox(field.id, option, checked)}
@@ -269,7 +278,6 @@ function FieldInput({
   allFields,
   values,
   formSlug,
-  takenSlots,
   availability,
   onChange,
   onToggleCheckbox,
@@ -278,7 +286,6 @@ function FieldInput({
   allFields: FormField[];
   values: Values;
   formSlug: string;
-  takenSlots: string[];
   availability: AppointmentDaySlots[];
   onChange: (value: string) => void;
   onToggleCheckbox: (option: string, checked: boolean) => void;
@@ -456,32 +463,7 @@ function FieldInput({
     case "booking":
       return (
         <LabeledField label={field.label} description={field.description}>
-          <div className="flex flex-wrap gap-2">
-            {(field.options ?? []).map((slot) => {
-              const taken = takenSlots.includes(slot);
-              const selected = value === slot;
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  disabled={taken}
-                  onClick={() => onChange(slot)}
-                  className={`rounded-md border px-3 py-1.5 text-sm ${
-                    taken
-                      ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 line-through"
-                      : selected
-                        ? "border-green-600 bg-green-600 text-white"
-                        : "border-gray-300 text-gray-700 hover:border-green-600"
-                  }`}
-                >
-                  {slot}
-                </button>
-              );
-            })}
-          </div>
-          {(field.options ?? []).length === 0 && (
-            <p className="text-xs text-gray-400">No slots configured yet.</p>
-          )}
+          <BookingPicker value={value as string | undefined} onChange={onChange} />
         </LabeledField>
       );
 
@@ -676,6 +658,90 @@ function AppointmentPicker({
       {selected && (
         <p className="text-xs text-green-700">Selected: {formatAppointmentValue(value)}</p>
       )}
+    </div>
+  );
+}
+
+/** The "booking" field's picker — Check-in/Check-out date inputs (nights
+ * auto-calculated and shown read-only), then Rooms/Adults/Children stepper
+ * rows. Native date inputs and simple +/- steppers, matching the rest of
+ * the app's "keep it simple for mobile" approach rather than a custom
+ * calendar or guest-picker widget. */
+function BookingPicker({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  const answer = decodeBookingAnswer(value) ?? DEFAULT_BOOKING_ANSWER;
+  const nights = nightsBetween(answer.checkIn, answer.checkOut);
+
+  function update(patch: Partial<BookingAnswer>) {
+    onChange(encodeBookingAnswer({ ...answer, ...patch }));
+  }
+
+  function stepper(label: string, key: "rooms" | "adults" | "childrenYoung" | "childrenOld", min: number) {
+    const current = answer[key];
+    return (
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="text-gray-700">{label}</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => update({ [key]: Math.max(min, current - 1) })}
+            disabled={current <= min}
+            className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
+          >
+            −
+          </button>
+          <span className="w-6 text-center">{current}</span>
+          <button
+            type="button"
+            onClick={() => update({ [key]: Math.min(99, current + 1) })}
+            className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1 text-xs">
+          <span className="font-medium text-gray-600">Check-in</span>
+          <input
+            type="date"
+            value={answer.checkIn}
+            onChange={(e) => update({ checkIn: e.target.value })}
+            className="rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+        <label className="flex flex-1 flex-col gap-1 text-xs">
+          <span className="font-medium text-gray-600">Check-out</span>
+          <input
+            type="date"
+            value={answer.checkOut}
+            min={answer.checkIn || undefined}
+            onChange={(e) => update({ checkOut: e.target.value })}
+            className="rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+          />
+        </label>
+      </div>
+      {nights > 0 && (
+        <p className="text-xs text-gray-500">
+          {nights} night{nights === 1 ? "" : "s"}
+        </p>
+      )}
+      <div className="flex flex-col gap-2 rounded-md border border-gray-200 p-3">
+        {stepper("Rooms", "rooms", 1)}
+        {stepper("Adults", "adults", 1)}
+        {stepper("Children (1-6y)", "childrenYoung", 0)}
+        {stepper("Children (6-12y)", "childrenOld", 0)}
+      </div>
     </div>
   );
 }

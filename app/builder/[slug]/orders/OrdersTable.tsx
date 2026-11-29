@@ -85,7 +85,21 @@ export default function OrdersTable({ orders: initialOrders, currency }: { order
                 </td>
                 <td className="px-4 py-3 text-gray-700">
                   <div>{order.buyer.name}</div>
-                  <div className="text-xs text-gray-400">{order.buyer.phone}</div>
+                  <div className="text-xs text-gray-400">
+                    {order.buyer.phone}
+                    {order.buyer.phone2 ? ` / ${order.buyer.phone2}` : ""}
+                  </div>
+                  {order.buyer.address && (
+                    <div className="mt-1 max-w-[16rem] whitespace-pre-wrap text-xs text-gray-400">
+                      {order.buyer.address}
+                    </div>
+                  )}
+                  {order.buyer.billingSameAsDelivery === false && order.buyer.billingAddress && (
+                    <div className="mt-1 max-w-[16rem] whitespace-pre-wrap text-xs text-gray-400">
+                      <span className="font-medium text-gray-500">Billing: </span>
+                      {order.buyer.billingAddress}
+                    </div>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-gray-700">
                   {PAYMENT_METHOD_LABELS[order.paymentMethod]}

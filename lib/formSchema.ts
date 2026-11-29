@@ -165,9 +165,9 @@ export const FIELD_TYPES: FieldTypeMeta[] = [
   },
   {
     type: "booking",
-    label: "Booking Slot (legacy)",
-    description: "Respondent picks from slots you type in by hand; already-taken ones gray out automatically.",
-    hasOptions: true,
+    label: "Booking",
+    description: "Check-in/check-out dates (nights auto-calculated), rooms, adults and children — for a stay or reservation.",
+    hasOptions: false,
     isAnswerField: true,
     advanced: true,
   },
@@ -237,8 +237,7 @@ export interface FieldCondition {
 }
 
 /** Config for the "appointment" field type — a real weekly schedule rather
- * than hand-typed slot labels (compare the old "booking" field type's
- * plain `options` list). Deliberately simple for a first version: one
+ * than hand-typed slot labels. Deliberately simple for a first version: one
  * shared schedule (no per-staff calendars), the server's own timezone, and
  * a plain "days ahead" horizon instead of a full calendar UI. */
 export interface AppointmentSchedule {
@@ -277,8 +276,7 @@ export interface FormField {
   description?: string;
   required?: boolean;
   placeholder?: string;
-  /** Choices for choice / checkbox / dropdown / booking fields. For
-   * "booking" these are the available slot labels. */
+  /** Choices for choice / checkbox / dropdown fields. */
   options?: string[];
   /** Conditional Logic: hide this field unless the condition matches. */
   condition?: FieldCondition;

@@ -28,6 +28,7 @@ import {
   fieldTypeMeta,
   makeFieldId,
   type AppointmentSchedule,
+  type CatalogSettings,
   type ConditionOperator,
   type FieldType,
   type FieldTypeMeta,
@@ -317,7 +318,7 @@ export default function Builder({ initialForm, entitlements }: BuilderProps) {
         {/* Preview: a persistent side panel rather than a collapsible
          * accordion, so building and previewing happen side by side — the
          * "ample space to ... preview" half of the layout. */}
-        <PreviewPanel formName={initialForm.name} fields={fields} />
+        <PreviewPanel formName={initialForm.name} fields={fields} catalog={initialForm.catalog} />
       </div>
 
       <DragOverlay>
@@ -663,7 +664,7 @@ function FieldConfig({
               onChange({ options: e.target.value.split("\n").filter((o) => o.trim().length > 0) })
             }
             rows={Math.max(2, (field.options ?? []).length)}
-            placeholder={field.type === "booking" ? "One slot per line, e.g. Mon 9:00 AM" : "One option per line"}
+            placeholder="One option per line"
             className="w-full rounded-md border border-gray-300 px-2 py-1.5 font-mono text-xs"
           />
         </label>
@@ -953,29 +954,71 @@ function AppointmentScheduleEditor({
  * collapsible accordion) so the form can be built and previewed side by
  * side, using placeholder sample values so it updates live as
  * fields/labels/order change in the builder. */
-function PreviewPanel({ formName, fields }: { formName: string; fields: FormField[] }) {
+function PreviewPanel({
+  formName,
+  fields,
+  catalog,
+}: {
+  formName: string;
+  fields: FormField[];
+  catalog?: CatalogSettings;
+}) {
   const answers: AnswerEntry[] = fields
     .filter((f) => f.type !== "title")
     .map((f) => ({ label: f.label, value: sampleValueForField(f) }));
 
   const preview = buildMessage(formName || "Untitled form", answers);
+  const previewProducts = (catalog?.products ?? []).filter((p) => p.active);
+  const showCatalogPreview = Boolean(catalog?.enabled) && previewProducts.length > 0;
 
   return (
-    <aside className="sticky top-4 w-80 flex-shrink-0 rounded-lg border border-gray-200 bg-white">
-      <div className="border-b border-gray-100 px-4 py-3">
-        <h2 className="text-sm font-semibold text-gray-900">WhatsApp Message Preview</h2>
-        <p className="mt-0.5 text-xs text-gray-500">
-          What the pre-filled message will look like, using sample answers.
-        </p>
-      </div>
-      <div className="p-4">
-        {fields.length === 0 ? (
-          <p className="text-xs text-gray-400">Add a question to see the preview.</p>
-        ) : (
-          <pre className="whitespace-pre-wrap rounded-md bg-[#e7ffdb] p-3 font-sans text-sm text-gray-800">
-            {preview}
-          </pre>
-        )}
+    <aside className="sticky top-4 flex w-80 flex-shrink-0 flex-col gap-4">
+      {showCatalogPreview && (
+        <div className="rounded-lg border border-gray-200 bg-white">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <h2 className="text-sm font-semibold text-gray-900">Catalogue Preview</h2>
+            <p className="mt-0.5 text-xs text-gray-500">How your shop will look on the public form.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 p-4">
+            {previewProducts.map((product) => (
+              <div key={product.id} className="flex flex-col rounded-lg border border-gray-200 p-2">
+                {product.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={product.imageUrl} alt={product.name} className="mb-2 h-16 w-full rounded-md object-cover" />
+                ) : (
+                  <div className="mb-2 h-16 w-full rounded-md bg-gray-100" />
+                )}
+                <p className="truncate text-xs font-medium text-gray-900">{product.name}</p>
+                <p className="text-xs font-semibold text-gray-900">
+                  {catalog?.currency} {product.price.toFixed(2)}
+                </p>
+                {(product.variantGroups ?? []).length > 0 && (
+                  <p className="mt-0.5 truncate text-[11px] text-gray-400">
+                    {(product.variantGroups ?? []).map((g) => g.name).join(", ")}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-lg border border-gray-200 bg-white">
+        <div className="border-b border-gray-100 px-4 py-3">
+          <h2 className="text-sm font-semibold text-gray-900">WhatsApp Message Preview</h2>
+          <p className="mt-0.5 text-xs text-gray-500">
+            What the pre-filled message will look like, using sample answers.
+          </p>
+        </div>
+        <div className="p-4">
+          {fields.length === 0 ? (
+            <p className="text-xs text-gray-400">Add a question to see the preview.</p>
+          ) : (
+            <pre className="whitespace-pre-wrap rounded-md bg-[#e7ffdb] p-3 font-sans text-sm text-gray-800">
+              {preview}
+            </pre>
+          )}
+        </div>
       </div>
     </aside>
   );
@@ -997,8 +1040,9 @@ function sampleValueForField(field: FormField): string {
       return "2026-10-04";
     case "choice":
     case "dropdown":
-    case "booking":
       return field.options?.[0] ?? "Option 1";
+    case "booking":
+      return "Check-in: Fri, Dec 12, Check-out: Mon, Dec 15, 3 nights, Rooms: 1, Adults: 2";
     case "appointment":
       return "Wed, Dec 3 · 9:00 AM";
     case "checkbox":

@@ -40,7 +40,14 @@ export type OrderStatus = "pending_payment" | "cod" | "paid" | "cancelled";
 export interface OrderBuyer {
   name: string;
   phone: string;
+  /** Secondary contact number — optional. */
+  phone2?: string;
   address?: string;
+  /** True when the customer confirmed billing address = delivery address
+   * (the common case) — `billingAddress` is only meaningful/set when this
+   * is false. */
+  billingSameAsDelivery?: boolean;
+  billingAddress?: string;
   notes?: string;
 }
 

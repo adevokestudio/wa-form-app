@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   makeProductId,
   makeVariantGroupId,
@@ -260,6 +260,7 @@ function ProductModal({
   const [active, setActive] = useState(product?.active ?? true);
   const [uploading, setUploading] = useState(false);
   const [variantGroups, setVariantGroups] = useState<CatalogVariantGroup[]>(product?.variantGroups ?? []);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function addVariantGroup() {
     setVariantGroups((prev) => [...prev, { id: makeVariantGroupId(), name: "", options: [] }]);
@@ -343,15 +344,30 @@ function ProductModal({
                 className="rounded-md border border-gray-300 px-3 py-2 text-sm"
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <div className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-gray-700">Photo (optional)</span>
-              <input type="file" accept="image/*" onChange={(e) => handleImage(e.target.files?.[0])} className="text-sm" />
-              {uploading && <span className="text-xs text-gray-500">Uploading…</span>}
-              {imageUrl && !uploading && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={imageUrl} alt="" className="h-16 w-16 rounded-md border border-gray-200 object-cover" />
-              )}
-            </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleImage(e.target.files?.[0])}
+                className="hidden"
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:border-gray-400 disabled:opacity-60"
+                >
+                  {uploading ? "Uploading…" : imageUrl ? "Change photo" : "Upload photo"}
+                </button>
+                {imageUrl && !uploading && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={imageUrl} alt="" className="h-12 w-12 rounded-md border border-gray-200 object-cover" />
+                )}
+              </div>
+            </div>
             <div className="flex flex-col gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 p-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-gray-700">Variants (optional)</span>

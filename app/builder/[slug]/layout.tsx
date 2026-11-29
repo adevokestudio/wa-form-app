@@ -35,6 +35,7 @@ export default async function BuilderLayout({
         slug={form.slug}
         formName={form.name}
         catalogEnabled={owner?.catalogEnabled ?? false}
+        catalogActiveOnForm={form.catalog?.enabled ?? false}
         hasAppointmentField={form.fields.some((f) => f.type === "appointment")}
         clientSlug={clientSlug}
       />

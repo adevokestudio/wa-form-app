@@ -33,7 +33,10 @@ export const POST = withApiError(async (request: NextRequest) => {
 
   const name = typeof buyerInput.name === "string" ? buyerInput.name.trim() : "";
   const phone = typeof buyerInput.phone === "string" ? buyerInput.phone.trim() : "";
-  const address = typeof buyerInput.address === "string" ? buyerInput.address.trim() : undefined;
+  const phone2 = typeof buyerInput.phone2 === "string" ? buyerInput.phone2.trim() : undefined;
+  const address = typeof buyerInput.address === "string" ? buyerInput.address.trim() : "";
+  const billingSameAsDelivery = buyerInput.billingSameAsDelivery !== false;
+  const billingAddress = typeof buyerInput.billingAddress === "string" ? buyerInput.billingAddress.trim() : undefined;
   const notes = typeof buyerInput.notes === "string" ? buyerInput.notes.trim() : undefined;
 
   if (!formSlug) {
@@ -41,6 +44,12 @@ export const POST = withApiError(async (request: NextRequest) => {
   }
   if (!name || !phone) {
     return NextResponse.json({ error: "Enter your name and phone number." }, { status: 400 });
+  }
+  if (!address) {
+    return NextResponse.json({ error: "Enter your delivery address." }, { status: 400 });
+  }
+  if (!billingSameAsDelivery && !billingAddress) {
+    return NextResponse.json({ error: "Enter a billing address, or use the delivery address." }, { status: 400 });
   }
   if (!paymentMethod) {
     return NextResponse.json({ error: "Choose a payment method." }, { status: 400 });
@@ -177,7 +186,15 @@ export const POST = withApiError(async (request: NextRequest) => {
     items,
     total,
     currency,
-    buyer: { name, phone, address, notes },
+    buyer: {
+      name,
+      phone,
+      phone2: phone2 || undefined,
+      address,
+      billingSameAsDelivery,
+      billingAddress: billingSameAsDelivery ? undefined : billingAddress,
+      notes,
+    },
     paymentMethod,
     status,
     paymentLink,
@@ -197,7 +214,9 @@ export const POST = withApiError(async (request: NextRequest) => {
     "",
     `Name: ${name}`,
     `Phone: ${phone}`,
-    ...(address ? [`Address: ${address}`] : []),
+    ...(phone2 ? [`Phone 2: ${phone2}`] : []),
+    `Delivery address: ${address}`,
+    ...(billingSameAsDelivery ? [] : [`Billing address: ${billingAddress}`]),
     ...(notes ? [`Notes: ${notes}`] : []),
   ];
   const whatsappLink = buildWhatsAppLink(form.whatsappNumber, whatsappLines.join("\n"));

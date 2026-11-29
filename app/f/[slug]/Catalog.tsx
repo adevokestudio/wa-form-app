@@ -55,10 +55,17 @@ export default function Catalog({
   // keyed by productId, cleared once "Add to cart" is pressed for that
   // product. Plain (non-variant) products never touch this.
   const [variantPicks, setVariantPicks] = useState<Record<string, Record<string, string>>>({});
+  // How many of the currently-picked variant combo to add at once — same
+  // idea as plainQuantity, but scoped per-product since the combo itself
+  // (and therefore the cart line it lands in) can change between clicks.
+  const [variantQty, setVariantQty] = useState<Record<string, number>>({});
   const [checkingOut, setCheckingOut] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [phone2, setPhone2] = useState("");
   const [address, setAddress] = useState("");
+  const [billingSameAsDelivery, setBillingSameAsDelivery] = useState(true);
+  const [billingAddress, setBillingAddress] = useState("");
   const [notes, setNotes] = useState("");
   const [method, setMethod] = useState<CatalogPaymentMethod | "">("");
   const [submitting, setSubmitting] = useState(false);
@@ -104,6 +111,14 @@ export default function Catalog({
     setCart((prev) => prev.filter((l) => l.key !== key));
   }
 
+  function getVariantQty(productId: string): number {
+    return variantQty[productId] ?? 1;
+  }
+
+  function setVariantQtyFor(productId: string, quantity: number) {
+    setVariantQty((prev) => ({ ...prev, [productId]: Math.max(1, Math.min(99, quantity)) }));
+  }
+
   async function handleCheckout(e: React.FormEvent) {
     e.preventDefault();
     if (!method || lineItems.length === 0) return;
@@ -121,7 +136,15 @@ export default function Catalog({
             quantity: line.quantity,
             variants: line.variants,
           })),
-          buyer: { name, phone, address, notes },
+          buyer: {
+            name,
+            phone,
+            phone2: phone2 || undefined,
+            address,
+            billingSameAsDelivery,
+            billingAddress: billingSameAsDelivery ? undefined : billingAddress,
+            notes,
+          },
           paymentMethod: method,
         }),
       });
@@ -230,12 +253,31 @@ export default function Catalog({
                       ))}
                     </select>
                   ))}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVariantQtyFor(product.id, getVariantQty(product.id) - 1)}
+                      disabled={getVariantQty(product.id) <= 1}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="w-6 text-center text-sm">{getVariantQty(product.id)}</span>
+                    <button
+                      type="button"
+                      onClick={() => setVariantQtyFor(product.id, getVariantQty(product.id) + 1)}
+                      className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+                    >
+                      +
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={!allPicked}
                     onClick={() => {
-                      addVariantLine(product, picks, 1);
+                      addVariantLine(product, picks, getVariantQty(product.id));
                       setVariantPicks((prev) => ({ ...prev, [product.id]: {} }));
+                      setVariantQty((prev) => ({ ...prev, [product.id]: 1 }));
                     }}
                     className="rounded-md border border-green-600 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400"
                   >
@@ -334,7 +376,7 @@ export default function Catalog({
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-gray-700">Phone</span>
+            <span className="font-medium text-gray-700">Phone 1</span>
             <input
               required
               type="tel"
@@ -345,14 +387,46 @@ export default function Catalog({
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-gray-700">Delivery address (optional)</span>
+            <span className="font-medium text-gray-700">Phone 2 (optional)</span>
+            <input
+              type="tel"
+              value={phone2}
+              onChange={(e) => setPhone2(e.target.value)}
+              placeholder="07X XXX XXXX"
+              className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-gray-700">Delivery address</span>
             <textarea
+              required
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               rows={2}
               className="rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </label>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium text-gray-700">Billing address</span>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={billingSameAsDelivery}
+                onChange={(e) => setBillingSameAsDelivery(e.target.checked)}
+              />
+              Same as delivery address
+            </label>
+            {!billingSameAsDelivery && (
+              <textarea
+                required
+                value={billingAddress}
+                onChange={(e) => setBillingAddress(e.target.value)}
+                rows={2}
+                placeholder="Enter billing address"
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
+            )}
+          </div>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-gray-700">Notes (optional)</span>
             <input

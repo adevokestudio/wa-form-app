@@ -14,12 +14,20 @@ export default function TopNav({
   slug,
   formName,
   catalogEnabled = false,
+  catalogActiveOnForm = false,
   hasAppointmentField = false,
   clientSlug = null,
 }: {
   slug: string;
   formName: string;
   catalogEnabled?: boolean;
+  /** Whether THIS form's own Catalogue toggle (Settings → Catalogue) is
+   * switched on — not just the account-level feature. The Catalogue tab
+   * itself always shows once the account has the feature (so there's
+   * somewhere to go turn it on); Orders only shows once the form's own
+   * catalogue is actually active, since there's nothing to manage there
+   * before that. */
+  catalogActiveOnForm?: boolean;
   /** Whether this form has at least one "appointment" field — shows the
    * Appointments tab (unlike Catalogue/Orders, this isn't an account-level
    * switch; any form can use the field type it's entitled to). */
@@ -50,10 +58,10 @@ export default function TopNav({
     { href: `${base}/share`, label: "Share", match: (p: string) => p === `${base}/share` },
     { href: `${base}/responses`, label: "Responses", match: (p: string) => p === `${base}/responses` },
     ...(catalogEnabled
-      ? [
-          { href: `${base}/catalog`, label: "Catalogue", match: (p: string) => p === `${base}/catalog` },
-          { href: `${base}/orders`, label: "Orders", match: (p: string) => p === `${base}/orders` },
-        ]
+      ? [{ href: `${base}/catalog`, label: "Catalogue", match: (p: string) => p === `${base}/catalog` }]
+      : []),
+    ...(catalogEnabled && catalogActiveOnForm
+      ? [{ href: `${base}/orders`, label: "Orders", match: (p: string) => p === `${base}/orders` }]
       : []),
     ...(hasAppointmentField
       ? [{ href: `${base}/appointments`, label: "Appointments", match: (p: string) => p === `${base}/appointments` }]

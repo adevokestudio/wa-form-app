@@ -6,15 +6,18 @@ import { bookableDates, slotsForDay, formatDateLabel, formatTimeLabel } from "./
 /**
  * Server-only JSON-file store for real bookings — same pattern as
  * formsStore.ts / ordersStore.ts. This replaces the old "Booking /
- * Appointment Slot" field's fragile trick of scanning past WhatsApp
- * message text for an already-used label (lib/submissionsStore.ts's
- * getTakenValuesForLabel): a BookingRecord here is an actual record created
- * when a respondent picks a slot, so "is this slot full?" is a real count
- * instead of a guess.
+ * Appointment Slot" field's fragile trick of scanning past WhatsApp message
+ * text for an already-used label: a BookingRecord here is an actual record
+ * created when a respondent picks a slot, so "is this slot full?" is a real
+ * count instead of a guess.
  *
- * `kind` leaves room for the planned Booking module (date-range
- * reservations, e.g. for Catalogue "rooms") to share this same store later
- * — only "appointment" is wired up and used for now.
+ * `kind` leaves room for a future date-range "reservation" feature (e.g.
+ * integrating the standalone "booking" field / Catalogue "rooms" with real
+ * availability/capacity tracking) to share this same store later — only
+ * "appointment" is wired up and used for now. The standalone "booking"
+ * field type (lib/bookingField.ts) is unrelated to this store: it's a
+ * plain structured answer (check-in/out, rooms, guests) with no capacity
+ * checking, same as any other field.
  */
 
 const DATA_DIR = path.join(process.cwd(), "data");
