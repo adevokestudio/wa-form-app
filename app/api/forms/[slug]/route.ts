@@ -1,8 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAccessForm, getCurrentUser } from "@/lib/auth";
 import { withApiError } from "@/lib/apiRoute";
+import { allowedFieldTypes, hasConditionalLogic } from "@/lib/features";
 import { deleteForm, getForm, patchForm, saveForm } from "@/lib/formsStore";
 import type { FormDefinition } from "@/lib/formSchema";
+import type { PublicUser } from "@/lib/usersStore";
+
+/**
+ * Mirrors the gating Builder.tsx applies to the palette and the Conditional
+ * Logic option (app/builder/[slug]/page.tsx computes the same
+ * allowedFieldTypes/hasConditionalLogic from the viewer's own entitlements) —
+ * but re-checked here, server-side, since the builder UI hiding a field type
+ * only stops the ordinary builder from offering it; nothing previously
+ * stopped a client's own account from PUTing/PATCHing a form with any field
+ * type (or a condition) directly against this endpoint. An admin is
+ * unrestricted, same as in the builder — this is a client-side plan limit,
+ * not a cap on what staff can do on a client's behalf.
+ */
+function entitlementError(user: PublicUser, fields: unknown): string | null {
+  if (user.role === "admin" || !Array.isArray(fields)) return null;
+
+  const allowedTypes = new Set(allowedFieldTypes(user.enabledFeatures));
+  const conditionsAllowed = hasConditionalLogic(user.enabledFeatures);
+
+  for (const field of fields) {
+    if (!field || typeof field !== "object") continue;
+    const type = (field as { type?: unknown }).type;
+    if (typeof type === "string" && !allowedTypes.has(type as FormDefinition["fields"][number]["type"])) {
+      return `Your plan doesn't include the "${type}" field type. Ask your admin to enable it.`;
+    }
+    if (!conditionsAllowed && (field as { condition?: unknown }).condition) {
+      return "Your plan doesn't include Conditional Logic. Ask your admin to enable it.";
+    }
+  }
+  return null;
+}
 
 export const GET = withApiError(async (
   _request: NextRequest,
@@ -47,6 +79,11 @@ export const PUT = withApiError(async (
     return NextResponse.json({ error: "Form not found" }, { status: 404 });
   }
 
+  const entitlementIssue = entitlementError(user, body.fields);
+  if (entitlementIssue) {
+    return NextResponse.json({ error: entitlementIssue }, { status: 403 });
+  }
+
   const definition: FormDefinition = {
     ...existing,
     slug,
@@ -88,6 +125,13 @@ export const PATCH = withApiError(async (
   // never by a patch body from the browser.
   const safePatch = { ...body };
   delete safePatch.ownerId;
+
+  if ("fields" in safePatch) {
+    const entitlementIssue = entitlementError(user, safePatch.fields);
+    if (entitlementIssue) {
+      return NextResponse.json({ error: entitlementIssue }, { status: 403 });
+    }
+  }
 
   const form = await patchForm(slug, safePatch);
   if (!form) {

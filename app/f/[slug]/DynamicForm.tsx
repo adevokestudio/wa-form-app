@@ -140,10 +140,23 @@ export default function DynamicForm({
 
     const answersRecord = Object.fromEntries(answers.map((a) => [a.label, a.value]));
 
+    // The "answers" sent above are already the nicely-formatted display
+    // strings (see resolveFieldValue) — fine for the submission log and the
+    // WhatsApp message, but lossy for anything the server might want to
+    // actually validate (e.g. formatDateLabel drops the year entirely). For
+    // field types the server needs to double-check structurally, also send
+    // the raw stored value, keyed by field id rather than label.
+    const rawAnswers: Record<string, string> = {};
+    for (const field of visibleFields) {
+      if (field.type !== "booking") continue;
+      const raw = values[field.id];
+      if (typeof raw === "string" && raw) rawAnswers[field.id] = raw;
+    }
+
     fetch("/api/submissions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ formSlug, answers: answersRecord }),
+      body: JSON.stringify({ formSlug, answers: answersRecord, rawAnswers }),
     }).catch(() => {
       /* logging is best-effort for the MVP */
     });

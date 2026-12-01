@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withApiError } from "@/lib/apiRoute";
 import { bookableDates, slotsForDay } from "@/lib/appointmentSchedule";
-import { appendBooking, makeBookingId } from "@/lib/bookingsStore";
+import { appendBooking, listBookingsForField, makeBookingId } from "@/lib/bookingsStore";
 import { DEFAULT_APPOINTMENT_SCHEDULE } from "@/lib/formSchema";
 import { getForm } from "@/lib/formsStore";
 
@@ -41,6 +41,25 @@ export const POST = withApiError(async (request: NextRequest) => {
   const schedule = field.appointmentSchedule ?? DEFAULT_APPOINTMENT_SCHEDULE;
   if (!bookableDates(schedule).includes(date) || !slotsForDay(schedule).includes(time)) {
     return NextResponse.json({ error: "That date or time isn't available." }, { status: 400 });
+  }
+
+  // Re-check capacity here too, not just on the read side (see
+  // computeAppointmentAvailability in lib/bookingsStore.ts, which the public
+  // picker uses to grey out a full slot) — that only stops a respondent
+  // clicking a full slot in the UI, it doesn't stop a second request (a
+  // replay, a direct call, or two near-simultaneous submissions) from
+  // reaching this handler for the same slot after the UI already thought it
+  // was full. This has the same small race window as the rest of this
+  // file-backed store (read-then-write, no locking), but it closes the
+  // always-reproducible case: a slot already at capacity being accepted
+  // again and again.
+  const capacity = Math.max(1, schedule.capacityPerSlot || 1);
+  const existingBookings = await listBookingsForField(formSlug, fieldId);
+  const confirmedCount = existingBookings.filter(
+    (b) => b.kind === "appointment" && b.status === "confirmed" && b.date === date && b.time === time
+  ).length;
+  if (confirmedCount >= capacity) {
+    return NextResponse.json({ error: "That slot is already fully booked." }, { status: 409 });
   }
 
   await appendBooking({

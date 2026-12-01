@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { withApiError } from "@/lib/apiRoute";
+import { decodeBookingAnswer, nightsBetween } from "@/lib/bookingField";
 import { getForm } from "@/lib/formsStore";
 import { appendSubmission, readSubmissions, type SubmissionRecord } from "@/lib/submissionsStore";
 
@@ -53,10 +54,45 @@ async function forwardToGoogleSheet(record: SubmissionRecord) {
 
 export const POST = withApiError(async (request: NextRequest) => {
   const body = await request.json();
-  const { formSlug, answers } = body ?? {};
+  const { formSlug, answers, rawAnswers } = body ?? {};
 
   if (!formSlug || typeof answers !== "object") {
     return NextResponse.json({ error: "Missing formSlug or answers" }, { status: 400 });
+  }
+
+  // The "answers" above are already display-formatted text (see
+  // resolveFieldValue in DynamicForm.tsx) — fine to log as-is, but not
+  // something the server can re-derive structured values from (e.g. a
+  // formatted date label doesn't even carry a year). For field types with a
+  // real structural invariant, the client also sends the raw stored value
+  // (keyed by field id) in `rawAnswers`, which lets this actually be
+  // checked here instead of trusting the browser's own HTML5 form
+  // validation to be the only thing stopping a bad submission — the
+  // "booking" field's Check-out <input> has a client-side `min`, but that's
+  // cosmetic against a direct API call.
+  //
+  // Requiring rawAnswers (rather than only checking it when present) is
+  // deliberate: a caller that claims to have answered a form's "booking"
+  // field (there's a non-empty entry for its label in `answers`) but omits
+  // the raw value entirely would otherwise dodge this check by simply not
+  // sending the side-channel the real public form always sends.
+  const form = await getForm(formSlug);
+  if (form) {
+    const rawRecord = rawAnswers && typeof rawAnswers === "object" ? (rawAnswers as Record<string, unknown>) : {};
+    for (const field of form.fields) {
+      if (field.type !== "booking") continue;
+      const hasAnswer = typeof answers[field.label] === "string" && answers[field.label].trim().length > 0;
+      if (!hasAnswer) continue;
+
+      const raw = rawRecord[field.id];
+      const parsed = typeof raw === "string" ? decodeBookingAnswer(raw) : null;
+      if (!parsed || !parsed.checkIn || !parsed.checkOut || nightsBetween(parsed.checkIn, parsed.checkOut) <= 0) {
+        return NextResponse.json(
+          { error: `"${field.label}": check-out must be after check-in.` },
+          { status: 400 }
+        );
+      }
+    }
   }
 
   const record: SubmissionRecord = {
