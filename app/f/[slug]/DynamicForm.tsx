@@ -3,11 +3,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { buildMessage, buildWhatsAppLink, resolveDestinationNumber, type AnswerEntry } from "@/lib/whatsapp";
-import { DEFAULT_PLACEHOLDERS, evaluateCondition, type FormField, type RoutingRule } from "@/lib/formSchema";
+import {
+  DEFAULT_BOOKING_CONFIG,
+  DEFAULT_PLACEHOLDERS,
+  evaluateCondition,
+  type BookingConfig,
+  type FormField,
+  type RoutingRule,
+} from "@/lib/formSchema";
 import { evaluateFormula, formatFormulaResult } from "@/lib/formula";
 import { combineDateTime, formatAppointmentValue, parseAppointmentValue } from "@/lib/appointmentSchedule";
 import {
   DEFAULT_BOOKING_ANSWER,
+  KID_MAX_AGE,
+  KID_MIN_AGE,
   decodeBookingAnswer,
   encodeBookingAnswer,
   formatBookingAnswer,
@@ -476,7 +485,11 @@ function FieldInput({
     case "booking":
       return (
         <LabeledField label={field.label} description={field.description}>
-          <BookingPicker value={value as string | undefined} onChange={onChange} />
+          <BookingPicker
+            value={value as string | undefined}
+            onChange={onChange}
+            config={field.bookingConfig}
+          />
         </LabeledField>
       );
 
@@ -675,18 +688,28 @@ function AppointmentPicker({
   );
 }
 
+const KID_AGE_OPTIONS = Array.from({ length: KID_MAX_AGE - KID_MIN_AGE + 1 }, (_, i) => KID_MIN_AGE + i);
+/** Default age filled in for a newly added child row — the middle of the
+ * accepted range reads better than defaulting to 0 every time. */
+const DEFAULT_KID_AGE = 8;
+
 /** The "booking" field's picker — Check-in/Check-out date inputs (nights
- * auto-calculated and shown read-only), then Rooms/Adults/Children stepper
- * rows. Native date inputs and simple +/- steppers, matching the rest of
- * the app's "keep it simple for mobile" approach rather than a custom
- * calendar or guest-picker widget. */
+ * auto-calculated and shown read-only), Rooms/Adults steppers, and an "Add
+ * Kids" flow: click to add a child, each with its own age (0–17),
+ * Booking.com-style, rather than two blunt age-band counters. Native date
+ * inputs and simple +/- steppers, matching the rest of the app's "keep it
+ * simple for mobile" approach rather than a custom calendar or guest-picker
+ * widget. */
 function BookingPicker({
   value,
   onChange,
+  config,
 }: {
   value: string | undefined;
   onChange: (value: string) => void;
+  config?: BookingConfig;
 }) {
+  const { maxRooms, maxAdults, maxKids } = config ?? DEFAULT_BOOKING_CONFIG;
   const answer = decodeBookingAnswer(value) ?? DEFAULT_BOOKING_ANSWER;
   const nights = nightsBetween(answer.checkIn, answer.checkOut);
 
@@ -694,7 +717,7 @@ function BookingPicker({
     onChange(encodeBookingAnswer({ ...answer, ...patch }));
   }
 
-  function stepper(label: string, key: "rooms" | "adults" | "childrenYoung" | "childrenOld", min: number) {
+  function stepper(label: string, key: "rooms" | "adults", min: number, max: number) {
     const current = answer[key];
     return (
       <div className="flex items-center justify-between gap-2 text-sm">
@@ -711,14 +734,26 @@ function BookingPicker({
           <span className="w-6 text-center">{current}</span>
           <button
             type="button"
-            onClick={() => update({ [key]: Math.min(99, current + 1) })}
-            className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+            onClick={() => update({ [key]: Math.min(max, current + 1) })}
+            disabled={current >= max}
+            className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
           >
             +
           </button>
         </div>
       </div>
     );
+  }
+
+  function addKid() {
+    if (answer.kids.length >= maxKids) return;
+    update({ kids: [...answer.kids, DEFAULT_KID_AGE] });
+  }
+  function setKidAge(index: number, age: number) {
+    update({ kids: answer.kids.map((a, i) => (i === index ? age : a)) });
+  }
+  function removeKid(index: number) {
+    update({ kids: answer.kids.filter((_, i) => i !== index) });
   }
 
   return (
@@ -750,10 +785,49 @@ function BookingPicker({
         </p>
       )}
       <div className="flex flex-col gap-2 rounded-md border border-gray-200 p-3">
-        {stepper("Rooms", "rooms", 1)}
-        {stepper("Adults", "adults", 1)}
-        {stepper("Children (1-6y)", "childrenYoung", 0)}
-        {stepper("Children (6-12y)", "childrenOld", 0)}
+        {stepper("Rooms", "rooms", 1, maxRooms)}
+        {stepper("Adults", "adults", 1, maxAdults)}
+
+        <div className="flex flex-col gap-2 border-t border-gray-100 pt-2">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="text-gray-700">Kids</span>
+            <button
+              type="button"
+              onClick={addKid}
+              disabled={answer.kids.length >= maxKids}
+              className="rounded-md border border-gray-300 px-2 py-1 text-xs text-gray-700 disabled:opacity-40"
+            >
+              + Add a child
+            </button>
+          </div>
+          {answer.kids.map((age, index) => (
+            <div key={index} className="flex items-center justify-between gap-2 pl-1 text-xs">
+              <span className="text-gray-500">Child {index + 1} — age</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={age}
+                  onChange={(e) => setKidAge(index, Number(e.target.value))}
+                  aria-label={`Child ${index + 1} age`}
+                  className="rounded-md border border-gray-300 px-2 py-1 text-xs"
+                >
+                  {KID_AGE_OPTIONS.map((a) => (
+                    <option key={a} value={a}>
+                      {a} {a === 1 ? "year" : "years"}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => removeKid(index)}
+                  aria-label={`Remove child ${index + 1}`}
+                  className="text-gray-400 hover:text-red-600"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

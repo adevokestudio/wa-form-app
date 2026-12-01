@@ -266,6 +266,27 @@ export const DEFAULT_APPOINTMENT_SCHEDULE: AppointmentSchedule = {
   horizonDays: 30,
 };
 
+/** Config for the "booking" field type — just the upper bound each stepper
+ * (Rooms / Adults / Add Kids) can reach. Kept deliberately small, matching
+ * the Appointment schedule's "simple first version" philosophy — no
+ * per-field child age-range override yet (fixed at 0–17, see
+ * lib/bookingField.ts). Falls back to DEFAULT_BOOKING_CONFIG when unset
+ * (e.g. a field added before this was configurable). */
+export interface BookingConfig {
+  /** Highest value the Rooms stepper can reach. */
+  maxRooms: number;
+  /** Highest value the Adults stepper can reach. */
+  maxAdults: number;
+  /** Most children that can be added via "Add Kids". */
+  maxKids: number;
+}
+
+export const DEFAULT_BOOKING_CONFIG: BookingConfig = {
+  maxRooms: 10,
+  maxAdults: 10,
+  maxKids: 6,
+};
+
 export interface FormField {
   id: string;
   type: FieldType;
@@ -295,6 +316,9 @@ export interface FormField {
    * Falls back to DEFAULT_APPOINTMENT_SCHEDULE when unset (e.g. a field
    * added before this was configured). */
   appointmentSchedule?: AppointmentSchedule;
+  /** For "booking": upper bounds for the Rooms/Adults/Add Kids steppers.
+   * Falls back to DEFAULT_BOOKING_CONFIG when unset. */
+  bookingConfig?: BookingConfig;
 }
 
 /** Conditional WhatsApp Routing: send to a different number when a rule

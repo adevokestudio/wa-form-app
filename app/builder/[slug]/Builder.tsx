@@ -22,12 +22,14 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   DEFAULT_APPOINTMENT_SCHEDULE,
+  DEFAULT_BOOKING_CONFIG,
   DEFAULT_PLACEHOLDERS,
   FIELD_TYPES,
   PLACEHOLDER_FIELD_TYPES,
   fieldTypeMeta,
   makeFieldId,
   type AppointmentSchedule,
+  type BookingConfig,
   type CatalogSettings,
   type ConditionOperator,
   type FieldType,
@@ -709,6 +711,13 @@ function FieldConfig({
         />
       )}
 
+      {field.type === "booking" && (
+        <BookingConfigEditor
+          config={field.bookingConfig ?? DEFAULT_BOOKING_CONFIG}
+          onChange={(bookingConfig) => onChange({ bookingConfig })}
+        />
+      )}
+
       {field.type === "payment" && (
         <div className="flex flex-col gap-1 rounded-md border border-dashed border-gray-300 bg-gray-50 p-2">
           <label className="flex flex-col gap-1 text-xs">
@@ -942,6 +951,63 @@ function AppointmentScheduleEditor({
             min={1}
             value={schedule.horizonDays}
             onChange={(e) => onChange({ ...schedule, horizonDays: Math.max(1, Number(e.target.value) || 1) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/** The "Booking" field's config — upper bounds for the Rooms, Adults, and
+ * Add Kids steppers shown on the public form. Deliberately just three
+ * numbers (no per-field child age-range override yet — that's fixed at
+ * 0–17, see lib/bookingField.ts) matching the Appointment schedule's
+ * "simple first version" approach. */
+function BookingConfigEditor({
+  config,
+  onChange,
+}: {
+  config: BookingConfig;
+  onChange: (config: BookingConfig) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-dashed border-gray-300 bg-gray-50 p-2">
+      <span className="text-xs font-medium text-gray-600">Booking limits</span>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600" title="Highest value the Rooms stepper can reach">
+            Max rooms
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={config.maxRooms}
+            onChange={(e) => onChange({ ...config, maxRooms: Math.max(1, Number(e.target.value) || 1) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600" title="Highest value the Adults stepper can reach">
+            Max adults
+          </span>
+          <input
+            type="number"
+            min={1}
+            value={config.maxAdults}
+            onChange={(e) => onChange({ ...config, maxAdults: Math.max(1, Number(e.target.value) || 1) })}
+            className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs">
+          <span className="text-gray-600" title="Most children that can be added via Add Kids">
+            Max kids
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={config.maxKids}
+            onChange={(e) => onChange({ ...config, maxKids: Math.max(0, Number(e.target.value) || 0) })}
             className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
           />
         </label>
