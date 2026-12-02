@@ -11,6 +11,7 @@ export default function Dashboard({
   ownerQuery,
   viewingClientName,
   clientSlug,
+  catalogEnabled = false,
 }: {
   initialForms: FormDefinition[];
   /** "" for your own forms, or "?client=<id>" when an admin is managing a
@@ -20,10 +21,14 @@ export default function Dashboard({
   /** The slug of the account these forms belong to — every form here
    * shares the same owner, so this builds every card's public link. */
   clientSlug: string;
+  /** Whether this account has the Catalogue feature switched on — same
+   * gate as the builder's own Catalogue tab (see TopNav.tsx). Shows/hides
+   * the "+ New Catalogue" button; the API re-checks this independently. */
+  catalogEnabled?: boolean;
 }) {
   const router = useRouter();
   const [forms, setForms] = useState(initialForms);
-  const [showCreate, setShowCreate] = useState(false);
+  const [createMode, setCreateMode] = useState<"form" | "catalog" | null>(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [openMenuSlug, setOpenMenuSlug] = useState<string | null>(null);
@@ -33,22 +38,24 @@ export default function Dashboard({
   const [toastError, setToastError] = useState<string | null>(null);
 
   async function handleCreate() {
+    if (!createMode) return;
     setCreating(true);
     setCreateError(null);
     try {
       const res = await fetch(`/api/forms${ownerQuery}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName }),
+        body: JSON.stringify({ name: newName, asCatalog: createMode === "catalog" }),
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.form?.slug) {
-        setShowCreate(false);
+        const mode = createMode;
+        setCreateMode(null);
         setNewName("");
-        router.push(`/builder/${data.form.slug}`);
+        router.push(mode === "catalog" ? `/builder/${data.form.slug}/catalog` : `/builder/${data.form.slug}`);
         return;
       }
-      setCreateError(data?.error || "Couldn't create that form — try again.");
+      setCreateError(data?.error || "Couldn't create that — try again.");
     } finally {
       setCreating(false);
     }
@@ -111,16 +118,30 @@ export default function Dashboard({
         <h1 className="text-2xl font-semibold text-gray-900">
           {viewingClientName ? `${viewingClientName}'s forms` : "Your forms"}
         </h1>
-        <button
-          type="button"
-          onClick={() => {
-            setCreateError(null);
-            setShowCreate(true);
-          }}
-          className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-        >
-          + New Form
-        </button>
+        <div className="flex gap-2">
+          {catalogEnabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError(null);
+                setCreateMode("catalog");
+              }}
+              className="rounded-md border border-green-600 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50"
+            >
+              + New Catalogue
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setCreateMode("form");
+            }}
+            className="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+          >
+            + New Form
+          </button>
+        </div>
       </div>
 
       {forms.length === 0 ? (
@@ -145,24 +166,33 @@ export default function Dashboard({
         </div>
       )}
 
-      {showCreate && (
-        <Modal onClose={() => setShowCreate(false)}>
-          <h2 className="mb-3 text-sm font-semibold text-gray-900">New form</h2>
+      {createMode && (
+        <Modal onClose={() => setCreateMode(null)}>
+          <h2 className="mb-3 text-sm font-semibold text-gray-900">
+            {createMode === "catalog" ? "New catalogue" : "New form"}
+          </h2>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium text-gray-700">Form name</span>
+            <span className="font-medium text-gray-700">
+              {createMode === "catalog" ? "Catalogue name" : "Form name"}
+            </span>
             <input
               autoFocus
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleCreate()}
-              placeholder="Booking Enquiry"
+              placeholder={createMode === "catalog" ? "Mobile Accessories" : "Booking Enquiry"}
               className="rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </label>
+          {createMode === "catalog" && (
+            <p className="mt-2 text-xs text-gray-500">
+              This becomes the heading your customers see — you&apos;ll add products next.
+            </p>
+          )}
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowCreate(false)}
+              onClick={() => setCreateMode(null)}
               className="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
             >
               Cancel

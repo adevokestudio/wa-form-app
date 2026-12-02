@@ -10,10 +10,10 @@ const METHOD_LABELS: Record<CatalogPaymentMethod, string> = {
   bank_transfer: "Direct bank transfer",
 };
 
-/** One row in the cart. Plain products (no variant groups) always use a
- * line with `variants: undefined` keyed just by productId, so their
- * behavior is unchanged from before variants existed — the +/- stepper
- * below reads and writes that one line directly. A product with variant
+/** One row in the cart, added only via the "+ Add to cart" button (see
+ * addToCart below) — every product works the same way regardless of
+ * variants. Plain products (no variant groups) always use a line with
+ * `variants: undefined` keyed just by productId. A product with variant
  * groups (e.g. Size + Colour) gets one line per chosen combination, so
  * "Small/Red" and "Small/Yellow" sit in the cart as separate rows. */
 type CartLine = {
@@ -55,10 +55,12 @@ export default function Catalog({
   // keyed by productId, cleared once "Add to cart" is pressed for that
   // product. Plain (non-variant) products never touch this.
   const [variantPicks, setVariantPicks] = useState<Record<string, Record<string, string>>>({});
-  // How many of the currently-picked variant combo to add at once — same
-  // idea as plainQuantity, but scoped per-product since the combo itself
-  // (and therefore the cart line it lands in) can change between clicks.
-  const [variantQty, setVariantQty] = useState<Record<string, number>>({});
+  // How many to add on the next "+ Add to cart" click, per product — every
+  // product works this way regardless of variants, so every card has the
+  // same shape (a quantity stepper, then an explicit Add to cart button)
+  // instead of plain products silently adding themselves as their stepper
+  // moves.
+  const [pendingQty, setPendingQty] = useState<Record<string, number>>({});
   const [checkingOut, setCheckingOut] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -79,25 +81,15 @@ export default function Catalog({
   const total = lineItems.reduce((sum, { product, line }) => sum + product.price * line.quantity, 0);
   const cartCount = lineItems.reduce((sum, { line }) => sum + line.quantity, 0);
 
-  /** Plain (non-variant) products only — the quick +/- stepper, unchanged
-   * from before variants existed. */
-  function plainQuantity(productId: string): number {
-    return cart.find((l) => l.key === productId)?.quantity ?? 0;
-  }
-
-  function setPlainQuantity(productId: string, quantity: number) {
-    const clamped = Math.max(0, Math.min(99, quantity));
-    setCart((prev) => {
-      const without = prev.filter((l) => l.key !== productId);
-      return clamped > 0 ? [...without, { key: productId, productId, quantity: clamped }] : without;
-    });
-  }
-
-  /** Variant products — adds (or increases) the line for whichever
-   * combination is currently selected for this product. */
-  function addVariantLine(product: CatalogProduct, selections: Record<string, string>, quantity: number) {
+  /** Adds (or increases) the cart line for a product — with a variant
+   * selection for a product that has variant groups, or with none for a
+   * plain one; either way this is the one place a line actually enters the
+   * cart, via the "+ Add to cart" button every card now has. */
+  function addToCart(product: CatalogProduct, selections: Record<string, string> | undefined, quantity: number) {
     const key = cartKey(product.id, selections);
-    const variantLabel = (product.variantGroups ?? []).map((g) => selections[g.id]).join(" / ");
+    const variantLabel = selections
+      ? (product.variantGroups ?? []).map((g) => selections[g.id]).join(" / ")
+      : undefined;
     setCart((prev) => {
       const existing = prev.find((l) => l.key === key);
       if (existing) {
@@ -111,12 +103,12 @@ export default function Catalog({
     setCart((prev) => prev.filter((l) => l.key !== key));
   }
 
-  function getVariantQty(productId: string): number {
-    return variantQty[productId] ?? 1;
+  function getPendingQty(productId: string): number {
+    return pendingQty[productId] ?? 1;
   }
 
-  function setVariantQtyFor(productId: string, quantity: number) {
-    setVariantQty((prev) => ({ ...prev, [productId]: Math.max(1, Math.min(99, quantity)) }));
+  function setPendingQtyFor(productId: string, quantity: number) {
+    setPendingQty((prev) => ({ ...prev, [productId]: Math.max(1, Math.min(99, quantity)) }));
   }
 
   async function handleCheckout(e: React.FormEvent) {
@@ -213,7 +205,10 @@ export default function Catalog({
           const hasVariants = groups.length > 0;
           const picks = variantPicks[product.id] ?? {};
           const allPicked = groups.every((g) => Boolean(picks[g.id]));
-          const addedLines = cart.filter((l) => l.productId === product.id && l.variants);
+          // Every line already in the cart for this product — for a plain
+          // product there's at most one, for a variant product one per
+          // combination chosen so far.
+          const addedLines = cart.filter((l) => l.productId === product.id);
 
           return (
             <div key={product.id} className="flex flex-col rounded-lg border border-gray-200 bg-white p-3">
@@ -229,9 +224,13 @@ export default function Catalog({
                 {currency} {product.price.toFixed(2)}
               </p>
 
-              {hasVariants ? (
-                <div className="mt-auto flex flex-col gap-2">
-                  {groups.map((group) => (
+              {/* Every product card has the same shape from here down —
+               * variant pickers (if any), a quantity stepper, then an
+               * explicit "Add to cart" button — so a plain product and a
+               * variant product never look or behave differently. */}
+              <div className="mt-auto flex flex-col gap-2">
+                {hasVariants &&
+                  groups.map((group) => (
                     <select
                       key={group.id}
                       value={picks[group.id] ?? ""}
@@ -253,77 +252,59 @@ export default function Catalog({
                       ))}
                     </select>
                   ))}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setVariantQtyFor(product.id, getVariantQty(product.id) - 1)}
-                      disabled={getVariantQty(product.id) <= 1}
-                      className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-6 text-center text-sm">{getVariantQty(product.id)}</span>
-                    <button
-                      type="button"
-                      onClick={() => setVariantQtyFor(product.id, getVariantQty(product.id) + 1)}
-                      className="rounded-md border border-gray-300 px-2 py-1 text-sm"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!allPicked}
-                    onClick={() => {
-                      addVariantLine(product, picks, getVariantQty(product.id));
-                      setVariantPicks((prev) => ({ ...prev, [product.id]: {} }));
-                      setVariantQty((prev) => ({ ...prev, [product.id]: 1 }));
-                    }}
-                    className="rounded-md border border-green-600 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400"
-                  >
-                    + Add to cart
-                  </button>
 
-                  {addedLines.length > 0 && (
-                    <ul className="flex flex-col gap-1 border-t border-gray-100 pt-1 text-[11px] text-gray-500">
-                      {addedLines.map((line) => (
-                        <li key={line.key} className="flex items-center justify-between gap-1">
-                          <span className="truncate">
-                            {line.variantLabel} ×{line.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeLine(line.key)}
-                            aria-label="Remove"
-                            className="flex-shrink-0 text-gray-400 hover:text-red-600"
-                          >
-                            ✕
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : (
-                <div className="mt-auto flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setPlainQuantity(product.id, plainQuantity(product.id) - 1)}
-                    disabled={!plainQuantity(product.id)}
+                    onClick={() => setPendingQtyFor(product.id, getPendingQty(product.id) - 1)}
+                    disabled={getPendingQty(product.id) <= 1}
                     className="rounded-md border border-gray-300 px-2 py-1 text-sm disabled:opacity-40"
                   >
                     −
                   </button>
-                  <span className="w-6 text-center text-sm">{plainQuantity(product.id)}</span>
+                  <span className="w-6 text-center text-sm">{getPendingQty(product.id)}</span>
                   <button
                     type="button"
-                    onClick={() => setPlainQuantity(product.id, plainQuantity(product.id) + 1)}
+                    onClick={() => setPendingQtyFor(product.id, getPendingQty(product.id) + 1)}
                     className="rounded-md border border-gray-300 px-2 py-1 text-sm"
                   >
                     +
                   </button>
                 </div>
-              )}
+
+                <button
+                  type="button"
+                  disabled={hasVariants && !allPicked}
+                  onClick={() => {
+                    addToCart(product, hasVariants ? picks : undefined, getPendingQty(product.id));
+                    if (hasVariants) setVariantPicks((prev) => ({ ...prev, [product.id]: {} }));
+                    setPendingQty((prev) => ({ ...prev, [product.id]: 1 }));
+                  }}
+                  className="rounded-md border border-green-600 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:border-gray-300 disabled:text-gray-400"
+                >
+                  + Add to cart
+                </button>
+
+                {addedLines.length > 0 && (
+                  <ul className="flex flex-col gap-1 border-t border-gray-100 pt-1 text-[11px] text-gray-500">
+                    {addedLines.map((line) => (
+                      <li key={line.key} className="flex items-center justify-between gap-1">
+                        <span className="truncate">
+                          {line.variantLabel ?? product.name} ×{line.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeLine(line.key)}
+                          aria-label="Remove"
+                          className="flex-shrink-0 text-gray-400 hover:text-red-600"
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           );
         })}

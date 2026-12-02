@@ -91,16 +91,28 @@ export async function PublicForm({ form }: { form: FormDefinition }) {
         />
       )}
 
-      <DynamicForm
-        formSlug={form.slug}
-        formName={form.name}
-        destinationNumber={form.whatsappNumber}
-        fields={form.fields}
-        routingRules={form.routingRules}
-        showQrFallback={form.showQrFallback ?? true}
-        appointmentAvailability={appointmentAvailability}
-        submitButtonText={form.submitButtonText}
-      />
+      {/* The Catalogue's own "Place order" flow is a complete checkout on
+       * its own (name/phone/address/payment, posted to /api/orders) — it
+       * doesn't read anything from the regular field list below. Showing
+       * the plain form's fields and its own "Send via WhatsApp" button
+       * underneath a catalogue just duplicates that with nothing useful
+       * left to submit (most catalogue forms have only the decorative
+       * Title field createCatalogForm starts them with), so it's skipped
+       * whenever the catalogue is the one actually showing. A form whose
+       * catalogue isn't currently showing (e.g. no payment method is set
+       * up yet) still gets its regular fields rendered as a fallback. */}
+      {!showCatalog && (
+        <DynamicForm
+          formSlug={form.slug}
+          formName={form.name}
+          destinationNumber={form.whatsappNumber}
+          fields={form.fields}
+          routingRules={form.routingRules}
+          showQrFallback={form.showQrFallback ?? true}
+          appointmentAvailability={appointmentAvailability}
+          submitButtonText={form.submitButtonText}
+        />
+      )}
     </main>
   );
 }

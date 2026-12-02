@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import type { FormDefinition, FormField } from "./formSchema";
-import { makeFieldId } from "./formSchema";
+import { DEFAULT_CATALOG_SETTINGS, makeFieldId } from "./formSchema";
 import { listAllUsers } from "./usersStore";
 
 /**
@@ -154,6 +154,41 @@ export async function createForm(
     fields: [{ id: makeFieldId(), type: "title", label: name.trim() || "Untitled form" }],
     enabled: true,
     teamMode: "single",
+  };
+
+  forms.push(definition);
+  await writeAll(forms);
+  return definition;
+}
+
+/** Creates a new catalogue-ready form — used by the dashboard's "+ New
+ * Catalogue" button, a separate flow from "+ New Form". Unlike createForm,
+ * this starts with catalogue checkout already turned on and no fields at
+ * all: the catalogue name becomes the form's own name (shown as the public
+ * page's heading), so there's no need for the usual placeholder Title
+ * field — one would just duplicate that heading underneath the catalogue,
+ * which PublicForm also no longer renders a plain-form submit button below
+ * anyway once a catalogue is actively showing. A client can still add
+ * regular fields afterward from the builder if they want extra questions
+ * alongside their products. */
+export async function createCatalogForm(
+  name: string,
+  ownerId: string,
+  defaultWhatsappNumber = ""
+): Promise<FormDefinition> {
+  const forms = await readAll();
+  const taken = new Set(forms.map((f) => f.slug));
+  const slug = await uniqueSlug(slugify(name || "Untitled catalogue"), taken);
+
+  const definition: FormDefinition = {
+    slug,
+    name: name.trim() || "Untitled catalogue",
+    ownerId,
+    whatsappNumber: defaultWhatsappNumber,
+    fields: [],
+    enabled: true,
+    teamMode: "single",
+    catalog: { ...DEFAULT_CATALOG_SETTINGS, enabled: true },
   };
 
   forms.push(definition);

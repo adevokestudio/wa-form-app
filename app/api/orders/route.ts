@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { withApiError } from "@/lib/apiRoute";
 import { getForm } from "@/lib/formsStore";
+import { forwardToGoogleSheet } from "@/lib/googleSheet";
 import { publicFormPath } from "@/lib/publicFormUrl";
 import { getOrAssignUserSlug, getUserById } from "@/lib/usersStore";
 import {
@@ -203,6 +204,28 @@ export const POST = withApiError(async (request: NextRequest) => {
   };
 
   await appendOrder(order);
+
+  // Same Google Sheet integration regular form submissions already use
+  // (Settings → Integrations) — an order is just forwarded as a flat
+  // "answers" object with the same shape, so the one Apps Script a client
+  // already deployed for their form keeps working for orders too, with no
+  // redeploy needed on their end. See lib/googleSheet.ts.
+  await forwardToGoogleSheet(formSlug, {
+    submittedAt: order.createdAt,
+    answers: {
+      "Order ID": order.id,
+      Items: items.map((i) => `${i.name} x${i.quantity}`).join("; "),
+      Total: `${currency} ${total.toFixed(2)}`,
+      "Payment Method": paymentMethodLabel(paymentMethod),
+      Status: status,
+      "Customer Name": name,
+      Phone: phone,
+      "Phone 2": phone2 ?? "",
+      "Delivery Address": address,
+      "Billing Address": billingSameAsDelivery ? "" : billingAddress ?? "",
+      Notes: notes ?? "",
+    },
+  });
 
   const whatsappLines = [
     `New order: ${form.name}`,

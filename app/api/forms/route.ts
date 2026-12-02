@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { withApiError } from "@/lib/apiRoute";
-import { createForm, listForms } from "@/lib/formsStore";
+import { createCatalogForm, createForm, listForms } from "@/lib/formsStore";
 import { getUserById } from "@/lib/usersStore";
 
 /** Backs the dashboard: list every form for the signed-in account (or, for
@@ -36,8 +36,17 @@ export const POST = withApiError(async (request: NextRequest) => {
 
   const body = await request.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name : "";
+  const asCatalog = Boolean(body?.asCatalog);
 
   const owner = await getUserById(ownerId);
+
+  // "+ New Catalogue" is a Catalogue-feature action like any other — gated
+  // the same way the builder's own Catalogue tab is, not just hidden on the
+  // dashboard — so a direct API call can't create a catalogue-enabled form
+  // for an account the feature isn't switched on for.
+  if (asCatalog && !owner?.catalogEnabled) {
+    return NextResponse.json({ error: "The Catalogue feature isn't enabled for this account." }, { status: 403 });
+  }
 
   // The account's own form limit (0 = unlimited) applies to the account
   // that will own the new form, regardless of whether an admin is creating
@@ -57,6 +66,8 @@ export const POST = withApiError(async (request: NextRequest) => {
     }
   }
 
-  const form = await createForm(name, ownerId, owner?.whatsappNumber ?? "");
+  const form = asCatalog
+    ? await createCatalogForm(name, ownerId, owner?.whatsappNumber ?? "")
+    : await createForm(name, ownerId, owner?.whatsappNumber ?? "");
   return NextResponse.json({ ok: true, form }, { status: 201 });
 });

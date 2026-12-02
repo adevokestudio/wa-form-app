@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import {
+  DEFAULT_CATALOG_SETTINGS,
   makeProductId,
   makeVariantGroupId,
   type CatalogPaymentMethod,
@@ -17,13 +18,6 @@ const METHOD_LABELS: Record<CatalogPaymentMethod, string> = {
   payhere: "PayHere",
   cod: "Cash on delivery",
   bank_transfer: "Direct bank transfer",
-};
-
-const DEFAULT_CATALOG: CatalogSettings = {
-  enabled: false,
-  currency: "LKR",
-  products: [],
-  paymentMethods: ["cod"],
 };
 
 async function uploadProductImage(file: File, formSlug: string): Promise<string> {
@@ -45,7 +39,7 @@ export default function CatalogPanel({
   initialCatalog?: CatalogSettings;
   paymentMethodsAvailable: MethodAvailability;
 }) {
-  const [catalog, setCatalog] = useState<CatalogSettings>(initialCatalog ?? DEFAULT_CATALOG);
+  const [catalog, setCatalog] = useState<CatalogSettings>(initialCatalog ?? DEFAULT_CATALOG_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<CatalogProduct | null>(null);

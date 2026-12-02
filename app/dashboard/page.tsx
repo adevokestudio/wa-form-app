@@ -22,6 +22,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       ownerQuery={viewingClient ? `?client=${viewingClient.id}` : ""}
       viewingClientName={viewingClient?.name}
       clientSlug={clientSlug}
+      catalogEnabled={owner.catalogEnabled ?? false}
     />
   );
 }

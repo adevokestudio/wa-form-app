@@ -432,6 +432,17 @@ export function makeProductId(): string {
   return `prod_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/** Starting point for a brand-new catalogue — either one turned on inside
+ * an existing form's Catalogue tab, or one created directly via the
+ * dashboard's "+ New Catalogue" button (see createCatalogForm in
+ * lib/formsStore.ts), which also flips `enabled` on immediately. */
+export const DEFAULT_CATALOG_SETTINGS: CatalogSettings = {
+  enabled: false,
+  currency: "LKR",
+  products: [],
+  paymentMethods: ["cod"],
+};
+
 export interface FormDefinition {
   slug: string;
   name: string;

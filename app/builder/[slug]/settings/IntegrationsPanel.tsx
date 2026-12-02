@@ -99,7 +99,9 @@ function GoogleSheetCard({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-gray-900">Google Sheet</h3>
-          <p className="text-xs text-gray-500">Sends every response to a Google Sheet you own, in real time.</p>
+          <p className="text-xs text-gray-500">
+            Sends every response — and every Catalogue order — to a Google Sheet you own, in real time.
+          </p>
         </div>
         <label className="flex items-center gap-2 text-xs text-gray-600">
           <input type="checkbox" checked={sheet.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
